@@ -74,11 +74,11 @@
           <span class="hidden sm:inline">Companies</span>
         </button>
 
-        <!-- Google Sync Status Button -->
+        <!-- Settings & Google Sync Button -->
         <button id="openSetupBtn" type="button" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition-all active:scale-[0.98] cursor-pointer">
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-          <span id="syncStatusText" class="hidden sm:inline">Connect Google</span>
-          <span class="sm:hidden">Google</span>
+          <span id="syncStatusText" class="hidden sm:inline">Setup & Sync</span>
+          <span class="sm:hidden">Setup</span>
           <i data-lucide="settings-2" class="w-4 h-4 opacity-70"></i>
         </button>
 
@@ -387,18 +387,18 @@
     </div>
   </div>
 
-  <!-- ==================== GOOGLE SHEETS & DRIVE SETUP MODAL ==================== -->
+  <!-- ==================== SETTINGS & GOOGLE SYNC MODAL ==================== -->
   <div id="setupModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full shadow-xl border border-slate-200 overflow-hidden my-auto max-h-[90vh] flex flex-col">
       <!-- Modal Header -->
       <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <i data-lucide="sheet" class="w-5 h-5"></i>
+            <i data-lucide="settings-2" class="w-5 h-5"></i>
           </div>
           <div>
-            <h3 class="font-bold text-slate-900 text-base">Google Sheets & Drive Integration</h3>
-            <p class="text-xs text-slate-500">Auto-log rows to Google Sheets & save receipt images to Google Drive</p>
+            <h3 class="font-bold text-slate-900 text-base">AI OCR & Google Cloud Setup</h3>
+            <p class="text-xs text-slate-500">Configure your Gemini API key & Google Sheets/Drive sync</p>
           </div>
         </div>
         <button id="closeSetupModal" type="button" class="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer">
@@ -408,20 +408,40 @@
 
       <!-- Modal Body -->
       <div class="p-6 overflow-y-auto space-y-5 text-sm">
+        <!-- Gemini API Key Input (Local Browser Storage) -->
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <label for="geminiKeyInput" class="block text-xs font-bold uppercase tracking-wider text-slate-800">
+              1. Gemini API Key (For AI Receipt OCR)
+            </label>
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1">
+              Get Free Key
+              <i data-lucide="external-link" class="w-3 h-3"></i>
+            </a>
+          </div>
+          <div class="relative">
+            <input type="password" id="geminiKeyInput" placeholder="AIzaSy..." autocomplete="off" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-mono">
+            <button id="toggleGeminiKeyBtn" type="button" title="Show/Hide Key" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <p class="text-xs text-slate-500">Stored privately in your browser's <code class="bg-slate-200/70 px-1 rounded">localStorage</code> — never uploaded to GitHub.</p>
+        </div>
+
         <!-- Webhook URL Input -->
         <div class="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4 space-y-3">
           <label for="webhookUrlInput" class="block text-xs font-bold uppercase tracking-wider text-indigo-900">
-            Google Apps Script Web App URL
+            2. Google Apps Script Web App URL (Optional Cloud Sync)
           </label>
           <input type="url" id="webhookUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-mono">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs text-indigo-700">Saved locally in your browser. Leave blank to use offline/local mode.</p>
+            <p class="text-xs text-indigo-700">Leave blank to use offline/local mode.</p>
             <div class="flex items-center gap-2">
               <button id="testWebhookBtn" type="button" class="px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold transition-colors cursor-pointer">
-                Test Connection
+                Test Google Sync
               </button>
-              <button id="saveWebhookBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer">
-                Save URL
+              <button id="saveSettingsBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer">
+                Save Settings
               </button>
             </div>
           </div>
@@ -429,7 +449,7 @@
 
         <!-- 4-Step Guide -->
         <div class="space-y-3">
-          <h4 class="font-bold text-slate-900 text-sm">How to set up in 60 seconds (Free, No API Keys):</h4>
+          <h4 class="font-bold text-slate-900 text-sm">How to set up Google Sheets & Drive sync in 60 seconds:</h4>
           <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
             <li>Open a new or existing <strong>Google Sheet</strong> in your Google Drive.</li>
             <li>In the top menu, click <strong>Extensions &rarr; Apps Script</strong>.</li>
@@ -605,12 +625,14 @@
     const STORAGE_KEY_RECEIPTS = 'snapledger_receipts_v1';
     const STORAGE_KEY_WEBHOOK = 'snapledger_gas_webhook_v1';
     const STORAGE_KEY_ACCOUNTS = 'snapledger_accounts_v1';
-    const GEMINI_API_KEY = ""; // Runtime-provided or set your Gemini API key here
+    const STORAGE_KEY_GEMINI_KEY = 'snapledger_gemini_key_v1';
+    const DEFAULT_GEMINI_API_KEY = ""; // Leave blank for GitHub; configure in Settings modal
 
     let receipts = [];
     let accounts = [];
     let selectedAccount = 'Personal';
     let webhookUrl = '';
+    let geminiApiKey = '';
     let currentImageBase64 = null; // Raw base64 string (without data URL prefix)
     let currentImageMime = 'image/jpeg';
     let currentImageDataUrl = null; // Full data:image/... URL for preview & storage
@@ -684,8 +706,10 @@
 
       setupModal: document.getElementById('setupModal'),
       closeSetupModal: document.getElementById('closeSetupModal'),
+      geminiKeyInput: document.getElementById('geminiKeyInput'),
+      toggleGeminiKeyBtn: document.getElementById('toggleGeminiKeyBtn'),
       webhookUrlInput: document.getElementById('webhookUrlInput'),
-      saveWebhookBtn: document.getElementById('saveWebhookBtn'),
+      saveSettingsBtn: document.getElementById('saveSettingsBtn'),
       testWebhookBtn: document.getElementById('testWebhookBtn'),
       copyScriptBtn: document.getElementById('copyScriptBtn'),
       gasCodeBlock: document.getElementById('gasCodeBlock'),
@@ -733,7 +757,9 @@
         }
         selectedAccount = accounts[0];
         webhookUrl = localStorage.getItem(STORAGE_KEY_WEBHOOK) || '';
+        geminiApiKey = localStorage.getItem(STORAGE_KEY_GEMINI_KEY) || DEFAULT_GEMINI_API_KEY;
         el.webhookUrlInput.value = webhookUrl;
+        el.geminiKeyInput.value = geminiApiKey;
       } catch (err) {
         console.error('Failed to load local storage:', err);
         receipts = [];
@@ -1066,6 +1092,14 @@
     async function runGeminiOCR() {
       if (!currentImageBase64) return;
 
+      const activeKey = (geminiApiKey || '').trim();
+      if (!activeKey) {
+        openSetupModal();
+        setTimeout(() => el.geminiKeyInput.focus(), 80);
+        showToast('Please enter and save your Gemini API key first.', 'warning');
+        return;
+      }
+
       el.ocrLoadingOverlay.classList.remove('hidden');
       el.aiBadge.classList.add('hidden');
       el.saveReceiptBtn.disabled = true;
@@ -1108,7 +1142,7 @@
         }
       };
 
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${GEMINI_API_KEY}`;
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(activeKey)}`;
 
       try {
         const response = await fetchWithBackoff(apiUrl, {
@@ -1150,7 +1184,7 @@
         }
       } catch (err) {
         console.error('OCR Error:', err);
-        showToast('Could not auto-read receipt. Please enter details manually.', 'warning');
+        showToast('Could not auto-read receipt. Check your Gemini API key or enter details manually.', 'warning');
       } finally {
         el.ocrLoadingOverlay.classList.add('hidden');
         el.saveReceiptBtn.disabled = false;
@@ -1218,21 +1252,27 @@
         showToast('Connection failed. Ensure Web App access is set to "Anyone".', 'error');
       } finally {
         el.testWebhookBtn.disabled = false;
-        el.testWebhookBtn.textContent = 'Test Connection';
+        el.testWebhookBtn.textContent = 'Test Google Sync';
       }
     }
 
     function updateConnectionUI() {
-      if (webhookUrl) {
+      const hasAiKey = Boolean((geminiApiKey || '').trim());
+      if (webhookUrl && hasAiKey) {
         el.openSetupBtn.className = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-all active:scale-[0.98] cursor-pointer';
         el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-        el.syncStatusText.textContent = 'Google Connected';
+        el.syncStatusText.textContent = 'AI & Google Ready';
         el.saveBtnLabel.textContent = 'Save & Sync to Google';
+      } else if (hasAiKey) {
+        el.openSetupBtn.className = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition-all active:scale-[0.98] cursor-pointer';
+        el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-indigo-500';
+        el.syncStatusText.textContent = 'AI Ready (Local)';
+        el.saveBtnLabel.textContent = 'Save Receipt Locally';
       } else {
         el.openSetupBtn.className = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-all active:scale-[0.98] cursor-pointer';
         el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-amber-500';
-        el.syncStatusText.textContent = 'Connect Google';
-        el.saveBtnLabel.textContent = 'Save Receipt Locally';
+        el.syncStatusText.textContent = 'Add API Key';
+        el.saveBtnLabel.textContent = webhookUrl ? 'Save & Sync to Google' : 'Save Receipt Locally';
       }
     }
 
@@ -1365,7 +1405,7 @@
           showToast('Saved locally. Google sync failed — you can retry anytime.', 'warning');
         }
       } else {
-        showToast('Receipt saved locally. Connect Google to sync to Sheets & Drive.', 'info');
+        showToast('Receipt saved locally. Connect Google in Setup to sync to Sheets & Drive.', 'info');
       }
 
       receipts.unshift(newRecord);
@@ -1432,7 +1472,7 @@
       el.statMonthAmount.textContent = `This month: ${primaryCurrency} ${monthSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       el.statTotalCount.textContent = totalCount;
       el.statSyncedCount.textContent = `${syncedCount} / ${totalCount}`;
-      el.statSyncHint.textContent = webhookUrl ? 'Auto-sync enabled' : 'Click "Connect Google" to enable';
+      el.statSyncHint.textContent = webhookUrl ? 'Auto-sync enabled' : 'Click "Setup" to enable';
     }
 
     function getFilteredReceipts() {
@@ -1560,12 +1600,14 @@
     // MODALS & CSV EXPORT
     // =========================================================================
     function openSetupModal() {
+      el.geminiKeyInput.value = geminiApiKey;
       el.webhookUrlInput.value = webhookUrl;
       el.setupModal.classList.remove('hidden');
     }
 
     function closeSetupModal() {
       el.setupModal.classList.add('hidden');
+      el.geminiKeyInput.type = 'password';
     }
 
     function openViewer(id) {
@@ -1714,13 +1756,22 @@
         if (e.target === el.setupModal) closeSetupModal();
       });
 
-      el.saveWebhookBtn.addEventListener('click', () => {
+      el.toggleGeminiKeyBtn.addEventListener('click', () => {
+        el.geminiKeyInput.type = el.geminiKeyInput.type === 'password' ? 'text' : 'password';
+      });
+
+      el.saveSettingsBtn.addEventListener('click', () => {
+        geminiApiKey = el.geminiKeyInput.value.trim();
         webhookUrl = el.webhookUrlInput.value.trim();
+        localStorage.setItem(STORAGE_KEY_GEMINI_KEY, geminiApiKey);
         localStorage.setItem(STORAGE_KEY_WEBHOOK, webhookUrl);
         updateConnectionUI();
         updateStats();
         closeSetupModal();
-        showToast(webhookUrl ? 'Google Sync URL saved!' : 'Switched to local-only mode.', 'success');
+        showToast('Settings saved locally in your browser!', 'success');
+        if (currentImageBase64 && geminiApiKey) {
+          runGeminiOCR();
+        }
       });
       el.testWebhookBtn.addEventListener('click', testGoogleConnection);
       el.copyScriptBtn.addEventListener('click', copyAppsScript);
