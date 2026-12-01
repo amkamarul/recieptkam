@@ -48,13 +48,19 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #94a3b8;
     }
+    /* Prevent touch scroll while dragging crop handles */
+    .touch-none-crop {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-indigo-100 selection:text-indigo-900">
 
   <!-- ==================== HEADER ==================== -->
   <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
       <!-- Brand -->
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-sm shrink-0">
@@ -62,7 +68,7 @@
         </div>
         <div class="truncate">
           <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight truncate">SnapLedger</h1>
-          <p class="text-[11px] text-slate-500 font-medium hidden sm:block">AI OCR • Google Sheets & Drive Sync</p>
+          <p class="text-[11px] text-slate-500 font-medium hidden sm:block">AI OCR • Auto/Manual Crop • Grayscale • Google Sync</p>
         </div>
       </div>
 
@@ -74,12 +80,15 @@
           <span class="hidden sm:inline">Companies</span>
         </button>
 
-        <!-- Settings & Google Sync Button -->
+        <!-- Settings & Google Sync Button (Inline SVG so gear always renders) -->
         <button id="openSetupBtn" type="button" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition-all active:scale-[0.98] cursor-pointer">
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="syncStatusText" class="hidden sm:inline">Setup & Sync</span>
           <span class="sm:hidden">Setup</span>
-          <i data-lucide="settings-2" class="w-4 h-4 opacity-70"></i>
+          <svg class="w-4 h-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
         </button>
 
         <!-- Export CSV Button -->
@@ -91,10 +100,192 @@
     </div>
   </header>
 
-  <!-- ==================== MAIN CONTENT ==================== -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+  <!-- ==================== MAIN CONTENT (TOP-DOWN LAYOUT) ==================== -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
-    <!-- KPI Summary Strip -->
+    <!-- 1. TOP SECTION: Scan New Receipt & Save/Sync Form -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
+          <h2 class="font-bold text-slate-900 text-sm sm:text-base">Scan New Receipt</h2>
+        </div>
+        <button id="demoReceiptBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer">
+          Try Sample Receipt
+        </button>
+      </div>
+
+      <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Left Sub-Column: Camera / Upload & Auto/Manual Cropped Preview -->
+        <div class="lg:col-span-5 space-y-3">
+          <!-- Hidden File Inputs -->
+          <input type="file" id="fileUploadInput" accept="image/*" class="hidden">
+          <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" class="hidden">
+
+          <!-- Dropzone / Preview Container -->
+          <div id="dropzone" class="relative rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 transition-all overflow-hidden">
+            <!-- Empty State -->
+            <div id="uploadPrompt" class="p-6 text-center space-y-4">
+              <div class="w-12 h-12 rounded-2xl bg-white shadow-xs border border-slate-200/80 mx-auto flex items-center justify-center text-indigo-600">
+                <i data-lucide="camera" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-slate-800">Capture or upload a receipt</p>
+                <p class="text-xs text-slate-500 mt-1">AI auto-crops & converts to crisp grayscale to save storage, with rotate & manual drag handles.</p>
+              </div>
+              <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button id="triggerCameraBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer">
+                  <i data-lucide="camera" class="w-4 h-4"></i>
+                  Take Photo
+                </button>
+                <button id="triggerUploadBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer">
+                  <i data-lucide="upload" class="w-4 h-4"></i>
+                  Upload Image
+                </button>
+              </div>
+            </div>
+
+            <!-- Preview State -->
+            <div id="imagePreviewWrapper" class="hidden relative bg-slate-900 flex items-center justify-center min-h-[250px] max-h-[360px]">
+              <img id="receiptPreviewImg" src="" alt="Receipt Preview" class="max-h-[360px] w-auto object-contain mx-auto">
+
+              <!-- OCR Scanning Overlay -->
+              <div id="ocrLoadingOverlay" class="hidden absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
+                <div class="scan-laser"></div>
+                <div class="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin mb-3"></div>
+                <p class="text-sm font-semibold tracking-wide">AI Detecting & Reading Receipt...</p>
+                <p class="text-xs text-slate-300 mt-1">Auto-cropping edges & extracting details</p>
+              </div>
+
+              <!-- Size & Mode Status Badge -->
+              <div id="cropStatusBadge" class="hidden absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/85 text-emerald-300 border border-white/10 text-[11px] font-semibold backdrop-blur-sm shadow-xs">
+                <i data-lucide="crop" class="w-3 h-3"></i>
+                <span id="cropStatusText">Auto-Cropped • B&W</span>
+              </div>
+
+              <!-- Rotate / Adjust Crop / Grayscale / Rescan / Clear Controls -->
+              <div id="previewControls" class="absolute top-3 right-3 flex flex-wrap items-center justify-end gap-1.5 max-w-[94%]">
+                <button id="rotate90Btn" type="button" title="Rotate 90° Clockwise" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white text-[11px] font-semibold backdrop-blur-sm transition-colors cursor-pointer">
+                  <i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-amber-300"></i>
+                  90°
+                </button>
+                <button id="openManualCropBtn" type="button" title="Manually Drag Crop Corners" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white text-[11px] font-semibold backdrop-blur-sm transition-colors cursor-pointer">
+                  <i data-lucide="crop" class="w-3.5 h-3.5 text-indigo-300"></i>
+                  Crop
+                </button>
+                <button id="toggleGrayscaleBtn" type="button" title="Toggle Grayscale / Color" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white text-[11px] font-semibold backdrop-blur-sm transition-colors cursor-pointer">
+                  <i data-lucide="contrast" class="w-3.5 h-3.5 text-emerald-300"></i>
+                  <span id="grayscaleBtnLabel">B&W: On</span>
+                </button>
+                <button id="rescanBtn" type="button" title="Re-run AI OCR & Auto-Crop" class="p-2 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white backdrop-blur-sm transition-colors cursor-pointer">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                </button>
+                <button id="clearImageBtn" type="button" title="Remove Image" class="p-2 rounded-xl bg-rose-600/85 hover:bg-rose-600 text-white backdrop-blur-sm transition-colors cursor-pointer">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sub-Column: Extracted Details & Save/Sync Button -->
+        <form id="receiptForm" class="lg:col-span-7 space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Extracted Details</span>
+            <span id="aiBadge" class="hidden inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+              <i data-lucide="check-circle-2" class="w-3 h-3"></i>
+              AI Extracted
+            </span>
+          </div>
+
+          <!-- Merchant -->
+          <div>
+            <label for="merchantInput" class="block text-xs font-semibold text-slate-700 mb-1">Merchant / Store Name *</label>
+            <div class="relative">
+              <i data-lucide="store" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="merchantInput" required placeholder="e.g., Jaya Grocer, Starbucks" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition-all">
+            </div>
+          </div>
+
+          <!-- Date & Amount Row -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="dateInput" class="block text-xs font-semibold text-slate-700 mb-1">Receipt Date *</label>
+              <div class="relative">
+                <i data-lucide="calendar" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input type="date" id="dateInput" required class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition-all">
+              </div>
+            </div>
+            <div>
+              <label for="amountInput" class="block text-xs font-semibold text-slate-700 mb-1">Total Amount *</label>
+              <div class="flex rounded-xl border border-slate-200 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden transition-all">
+                <select id="currencyInput" class="bg-slate-50 text-slate-700 text-xs font-bold px-2.5 border-r border-slate-200 outline-none cursor-pointer">
+                  <option value="MYR">MYR</option>
+                  <option value="USD">USD</option>
+                  <option value="SGD">SGD</option>
+                  <option value="EUR">EUR</option>
+                  <option value="GBP">GBP</option>
+                  <option value="JPY">JPY</option>
+                </select>
+                <input type="number" id="amountInput" step="0.01" min="0" required placeholder="0.00" class="w-full px-3 py-2.5 outline-none text-sm font-semibold">
+              </div>
+            </div>
+          </div>
+
+          <!-- Category & Notes -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="categoryInput" class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+              <select id="categoryInput" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm bg-white cursor-pointer">
+                <option value="Food & Dining">Food & Dining</option>
+                <option value="Groceries">Groceries</option>
+                <option value="Transport & Fuel">Transport & Fuel</option>
+                <option value="Shopping">Shopping</option>
+                <option value="Utilities & Bills">Utilities & Bills</option>
+                <option value="Health & Pharmacy">Health & Pharmacy</option>
+                <option value="Office & Business">Office & Business</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label for="notesInput" class="block text-xs font-semibold text-slate-700 mb-1">Items / Notes</label>
+              <input type="text" id="notesInput" placeholder="Optional summary" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition-all">
+            </div>
+          </div>
+
+          <!-- Account / Company Tick Selector -->
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="building-2" class="w-3.5 h-3.5 text-indigo-600"></i>
+                Account / Company *
+              </label>
+              <button id="inlineAddAccountBtn" type="button" class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 px-2 py-1 rounded-lg transition-colors cursor-pointer">
+                <i data-lucide="plus" class="w-3 h-3"></i>
+                Register New
+              </button>
+            </div>
+            <!-- Tickable Account Pills -->
+            <div id="accountTickList" class="flex flex-wrap gap-2">
+              <!-- Populated via JS -->
+            </div>
+            <!-- Tax Deductible Checkbox -->
+            <label class="inline-flex items-center gap-2 pt-1.5 border-t border-slate-200/70 w-full cursor-pointer select-none">
+              <input type="checkbox" id="taxDeductibleInput" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+              <span class="text-xs font-medium text-slate-700">Mark as <strong class="text-slate-900">Tax Deductible / Claimable</strong></span>
+            </label>
+          </div>
+
+          <!-- Submit Button -->
+          <button type="submit" id="saveReceiptBtn" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-semibold text-sm shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            <span id="saveBtnLabel">Save Receipt</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 2. MIDDLE SECTION: KPI Summary Strip (Below Save & Sync Button) -->
     <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <!-- Total Spent -->
       <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
@@ -133,228 +324,153 @@
       </div>
     </section>
 
-    <!-- Two-Column Workspace -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-      <!-- LEFT COLUMN: Capture / Upload & OCR Form -->
-      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+    <!-- 3. BOTTOM SECTION: Recorded Receipts & Cloud Ledger -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-2">
-            <i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i>
-            <h2 class="font-bold text-slate-900 text-sm sm:text-base">Scan New Receipt</h2>
+            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+            <h2 class="font-bold text-slate-900 text-sm sm:text-base">Recorded Receipts</h2>
           </div>
-          <button id="demoReceiptBtn" type="button" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer">
-            Try Sample Receipt
-          </button>
+
+          <!-- Search Input -->
+          <div class="relative w-full sm:w-64">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="searchInput" placeholder="Search merchant, company..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+          </div>
         </div>
 
-        <div class="p-5 space-y-5">
-          <!-- Hidden File Inputs -->
-          <input type="file" id="fileUploadInput" accept="image/*" class="hidden">
-          <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" class="hidden">
-
-          <!-- Dropzone / Preview Container -->
-          <div id="dropzone" class="relative rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 transition-all overflow-hidden">
-            <!-- Empty State -->
-            <div id="uploadPrompt" class="p-6 text-center space-y-4">
-              <div class="w-12 h-12 rounded-2xl bg-white shadow-xs border border-slate-200/80 mx-auto flex items-center justify-center text-indigo-600">
-                <i data-lucide="camera" class="w-6 h-6"></i>
-              </div>
-              <div>
-                <p class="text-sm font-semibold text-slate-800">Upload or capture a receipt</p>
-                <p class="text-xs text-slate-500 mt-1">Take a live photo or upload an image. Gemini AI will extract date, amount & merchant.</p>
-              </div>
-              <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                <button id="triggerCameraBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer">
-                  <i data-lucide="camera" class="w-4 h-4"></i>
-                  Take Photo
-                </button>
-                <button id="triggerUploadBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs sm:text-sm font-semibold shadow-xs transition-all active:scale-[0.98] cursor-pointer">
-                  <i data-lucide="upload" class="w-4 h-4"></i>
-                  Upload Image
-                </button>
-              </div>
-            </div>
-
-            <!-- Preview State -->
-            <div id="imagePreviewWrapper" class="hidden relative bg-slate-900 flex items-center justify-center min-h-[220px] max-h-[300px]">
-              <img id="receiptPreviewImg" src="" alt="Receipt Preview" class="max-h-[300px] w-auto object-contain mx-auto">
-
-              <!-- OCR Scanning Overlay -->
-              <div id="ocrLoadingOverlay" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
-                <div class="scan-laser"></div>
-                <div class="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin mb-3"></div>
-                <p class="text-sm font-semibold tracking-wide">AI Reading Receipt...</p>
-                <p class="text-xs text-slate-300 mt-1">Extracting merchant, date & total amount</p>
-              </div>
-
-              <!-- Clear / Rescan Controls -->
-              <div id="previewControls" class="absolute top-3 right-3 flex items-center gap-2">
-                <button id="rescanBtn" type="button" title="Re-run AI OCR" class="p-2 rounded-xl bg-slate-900/75 hover:bg-slate-900 text-white backdrop-blur-sm transition-colors cursor-pointer">
-                  <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-                </button>
-                <button id="clearImageBtn" type="button" title="Remove Image" class="p-2 rounded-xl bg-rose-600/85 hover:bg-rose-600 text-white backdrop-blur-sm transition-colors cursor-pointer">
-                  <i data-lucide="x" class="w-4 h-4"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Extracted Data Review Form -->
-          <form id="receiptForm" class="space-y-4">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Extracted Details</span>
-              <span id="aiBadge" class="hidden inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                <i data-lucide="check-circle-2" class="w-3 h-3"></i>
-                AI Extracted
-              </span>
-            </div>
-
-            <!-- Merchant -->
-            <div>
-              <label for="merchantInput" class="block text-xs font-semibold text-slate-700 mb-1">Merchant / Store Name *</label>
-              <div class="relative">
-                <i data-lucide="store" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                <input type="text" id="merchantInput" required placeholder="e.g., Jaya Grocer, Starbucks" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition-all">
-              </div>
-            </div>
-
-            <!-- Date & Amount Row -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label for="dateInput" class="block text-xs font-semibold text-slate-700 mb-1">Receipt Date *</label>
-                <div class="relative">
-                  <i data-lucide="calendar" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                  <input type="date" id="dateInput" required class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition-all">
-                </div>
-              </div>
-              <div>
-                <label for="amountInput" class="block text-xs font-semibold text-slate-700 mb-1">Total Amount *</label>
-                <div class="flex rounded-xl border border-slate-200 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 overflow-hidden transition-all">
-                  <select id="currencyInput" class="bg-slate-50 text-slate-700 text-xs font-bold px-2.5 border-r border-slate-200 outline-none cursor-pointer">
-                    <option value="MYR">MYR</option>
-                    <option value="USD">USD</option>
-                    <option value="SGD">SGD</option>
-                    <option value="EUR">EUR</option>
-                    <option value="GBP">GBP</option>
-                    <option value="JPY">JPY</option>
-                  </select>
-                  <input type="number" id="amountInput" step="0.01" min="0" required placeholder="0.00" class="w-full px-3 py-2.5 outline-none text-sm font-semibold">
-                </div>
-              </div>
-            </div>
-
-            <!-- Category & Notes -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label for="categoryInput" class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
-                <select id="categoryInput" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm bg-white cursor-pointer">
-                  <option value="Food & Dining">Food & Dining</option>
-                  <option value="Groceries">Groceries</option>
-                  <option value="Transport & Fuel">Transport & Fuel</option>
-                  <option value="Shopping">Shopping</option>
-                  <option value="Utilities & Bills">Utilities & Bills</option>
-                  <option value="Health & Pharmacy">Health & Pharmacy</option>
-                  <option value="Office & Business">Office & Business</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label for="notesInput" class="block text-xs font-semibold text-slate-700 mb-1">Items / Notes</label>
-                <input type="text" id="notesInput" placeholder="Optional summary" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm transition-all">
-              </div>
-            </div>
-
-            <!-- Account / Company Tick Selector -->
-            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-              <div class="flex items-center justify-between gap-2">
-                <label class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
-                  <i data-lucide="building-2" class="w-3.5 h-3.5 text-indigo-600"></i>
-                  Account / Company *
-                </label>
-                <button id="inlineAddAccountBtn" type="button" class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 px-2 py-1 rounded-lg transition-colors cursor-pointer">
-                  <i data-lucide="plus" class="w-3 h-3"></i>
-                  Register New
-                </button>
-              </div>
-              <!-- Tickable Account Pills -->
-              <div id="accountTickList" class="flex flex-wrap gap-2">
-                <!-- Populated via JS -->
-              </div>
-              <!-- Tax Deductible Checkbox -->
-              <label class="inline-flex items-center gap-2 pt-1.5 border-t border-slate-200/70 w-full cursor-pointer select-none">
-                <input type="checkbox" id="taxDeductibleInput" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
-                <span class="text-xs font-medium text-slate-700">Mark as <strong class="text-slate-900">Tax Deductible / Claimable</strong></span>
-              </label>
-            </div>
-
-            <!-- Submit Button -->
-            <button type="submit" id="saveReceiptBtn" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-semibold text-sm shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
-              <i data-lucide="save" class="w-4 h-4"></i>
-              <span id="saveBtnLabel">Save Receipt</span>
-            </button>
-          </form>
+        <!-- Filters Row: Company/Account, Category & Tax Toggle -->
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="filterAccount" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer font-medium text-slate-700">
+            <option value="ALL">All Companies / Accounts</option>
+          </select>
+          <select id="filterCategory" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer text-slate-700">
+            <option value="ALL">All Categories</option>
+            <option value="Food & Dining">Food & Dining</option>
+            <option value="Groceries">Groceries</option>
+            <option value="Transport & Fuel">Transport & Fuel</option>
+            <option value="Shopping">Shopping</option>
+            <option value="Utilities & Bills">Utilities & Bills</option>
+            <option value="Health & Pharmacy">Health & Pharmacy</option>
+            <option value="Office & Business">Office & Business</option>
+            <option value="Other">Other</option>
+          </select>
+          <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer select-none transition-colors">
+            <input type="checkbox" id="filterTaxOnly" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+            Tax Only
+          </label>
         </div>
       </div>
 
-      <!-- RIGHT COLUMN: Receipt History & Cloud Ledger -->
-      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
-        <div class="px-5 py-4 border-b border-slate-100 space-y-3">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-2">
-              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
-              <h2 class="font-bold text-slate-900 text-sm sm:text-base">Recorded Receipts</h2>
-            </div>
-
-            <!-- Search Input -->
-            <div class="relative w-full sm:w-56">
-              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-              <input type="text" id="searchInput" placeholder="Search merchant, company..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
-            </div>
-          </div>
-
-          <!-- Filters Row: Company/Account, Category & Tax Toggle -->
-          <div class="flex flex-wrap items-center gap-2">
-            <select id="filterAccount" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer font-medium text-slate-700">
-              <option value="ALL">All Companies / Accounts</option>
-            </select>
-            <select id="filterCategory" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer text-slate-700">
-              <option value="ALL">All Categories</option>
-              <option value="Food & Dining">Food & Dining</option>
-              <option value="Groceries">Groceries</option>
-              <option value="Transport & Fuel">Transport & Fuel</option>
-              <option value="Shopping">Shopping</option>
-              <option value="Utilities & Bills">Utilities & Bills</option>
-              <option value="Health & Pharmacy">Health & Pharmacy</option>
-              <option value="Office & Business">Office & Business</option>
-              <option value="Other">Other</option>
-            </select>
-            <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer select-none transition-colors">
-              <input type="checkbox" id="filterTaxOnly" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
-              Tax Only
-            </label>
-          </div>
+      <!-- Filtered Summary / Tax Extraction Bar -->
+      <div id="filteredSummaryBar" class="hidden px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 text-indigo-900">
+          <i data-lucide="filter" class="w-3.5 h-3.5 text-indigo-600"></i>
+          <span id="filteredSummaryText" class="font-semibold">Showing 0 receipts</span>
         </div>
+        <button id="exportFilteredBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-colors cursor-pointer">
+          <i data-lucide="download" class="w-3 h-3"></i>
+          Export Filtered CSV
+        </button>
+      </div>
 
-        <!-- Filtered Summary / Tax Extraction Bar -->
-        <div id="filteredSummaryBar" class="hidden px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div class="flex items-center gap-2 text-indigo-900">
-            <i data-lucide="filter" class="w-3.5 h-3.5 text-indigo-600"></i>
-            <span id="filteredSummaryText" class="font-semibold">Showing 0 receipts</span>
-          </div>
-          <button id="exportFilteredBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-colors cursor-pointer">
-            <i data-lucide="download" class="w-3 h-3"></i>
-            Export Filtered CSV
-          </button>
-        </div>
-
-        <!-- Receipt List Container -->
-        <div id="receiptList" class="divide-y divide-slate-100 min-h-[360px] max-h-[680px] overflow-y-auto">
-          <!-- Populated via JS -->
-        </div>
+      <!-- Receipt List Container -->
+      <div id="receiptList" class="divide-y divide-slate-100 min-h-[280px] max-h-[680px] overflow-y-auto">
+        <!-- Populated via JS -->
       </div>
     </section>
   </main>
+
+  <!-- ==================== MANUAL DRAG CROP EDITOR MODAL ==================== -->
+  <div id="manualCropModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-slate-900 rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl border border-slate-800 flex flex-col max-h-[92vh]">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
+        <div class="flex items-center gap-2">
+          <i data-lucide="crop" class="w-4 h-4 text-indigo-400"></i>
+          <div>
+            <h3 class="font-bold text-sm">Adjust Receipt Crop</h3>
+            <p class="text-[11px] text-slate-400">Rotate or drag corners & edges to trim surrounding background</p>
+          </div>
+        </div>
+        <button id="closeManualCropModal" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Interactive Canvas Stage -->
+      <div class="flex-1 bg-black p-4 flex items-center justify-center overflow-hidden min-h-[280px]">
+        <div id="cropStage" class="relative inline-block select-none touch-none-crop">
+          <img id="cropStageImg" src="" alt="Full Receipt Photo" class="block max-h-[60vh] max-w-full w-auto h-auto pointer-events-none select-none">
+
+          <!-- Selection Rectangle Overlay -->
+          <div id="cropSelectionBox" data-drag-mode="move" style="left: 5%; top: 5%; width: 90%; height: 90%; box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.65);" class="absolute border-2 border-emerald-400 cursor-move">
+            <!-- Rule-of-thirds grid lines -->
+            <div class="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+              <div class="border-r border-b border-white/20"></div>
+              <div class="border-r border-b border-white/20"></div>
+              <div class="border-b border-white/20"></div>
+              <div class="border-r border-b border-white/20"></div>
+              <div class="border-r border-b border-white/20"></div>
+              <div class="border-b border-white/20"></div>
+              <div class="border-r border-white/20"></div>
+              <div class="border-r border-white/20"></div>
+              <div></div>
+            </div>
+
+            <!-- 4 Corner Drag Handles -->
+            <div data-drag-mode="nw" class="absolute -top-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize">
+              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
+            </div>
+            <div data-drag-mode="ne" class="absolute -top-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize">
+              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
+            </div>
+            <div data-drag-mode="sw" class="absolute -bottom-3 -left-3 w-6 h-6 flex items-center justify-center cursor-nesw-resize">
+              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
+            </div>
+            <div data-drag-mode="se" class="absolute -bottom-3 -right-3 w-6 h-6 flex items-center justify-center cursor-nwse-resize">
+              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
+            </div>
+
+            <!-- 4 Edge Midpoint Handles -->
+            <div data-drag-mode="n" class="absolute -top-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize">
+              <span class="w-5 h-1.5 rounded-full bg-white border border-slate-900 shadow"></span>
+            </div>
+            <div data-drag-mode="s" class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize">
+              <span class="w-5 h-1.5 rounded-full bg-white border border-slate-900 shadow"></span>
+            </div>
+            <div data-drag-mode="w" class="absolute top-1/2 -left-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize">
+              <span class="w-1.5 h-5 rounded-full bg-white border border-slate-900 shadow"></span>
+            </div>
+            <div data-drag-mode="e" class="absolute top-1/2 -right-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize">
+              <span class="w-1.5 h-5 rounded-full bg-white border border-slate-900 shadow"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Controls -->
+      <div class="px-5 py-3.5 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="cropModalRotateBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold transition-colors cursor-pointer">
+            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+            Rotate 90°
+          </button>
+          <button id="resetAutoCropBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 text-xs font-semibold transition-colors cursor-pointer">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            Auto-Detect
+          </button>
+          <button id="resetFullFrameBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors cursor-pointer">
+            Full Photo
+          </button>
+        </div>
+        <button id="applyManualCropBtn" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold shadow-md transition-all active:scale-95 cursor-pointer">
+          <i data-lucide="check" class="w-4 h-4"></i>
+          Apply Crop
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== LIVE CAMERA VIEWFINDER MODAL ==================== -->
   <div id="cameraModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-4">
@@ -372,7 +488,9 @@
       <div class="relative bg-black aspect-[3/4] w-full flex items-center justify-center overflow-hidden">
         <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
         <!-- Receipt framing guide -->
-        <div class="pointer-events-none absolute inset-6 border-2 border-dashed border-white/40 rounded-xl"></div>
+        <div class="pointer-events-none absolute inset-6 border-2 border-dashed border-white/40 rounded-xl flex items-end justify-center pb-3">
+          <span class="text-[11px] font-medium text-white/80 bg-black/50 px-2.5 py-1 rounded-full">Auto-crops & converts to grayscale</span>
+        </div>
       </div>
 
       <div class="p-4 bg-slate-900 flex items-center justify-center gap-4">
@@ -412,7 +530,7 @@
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <label for="geminiKeyInput" class="block text-xs font-bold uppercase tracking-wider text-slate-800">
-              1. Gemini API Key (For AI Receipt OCR)
+              1. Gemini API Key (For AI Receipt OCR & Auto-Crop)
             </label>
             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1">
               Get Free Key
@@ -620,7 +738,7 @@
   <!-- ==================== APPLICATION SCRIPT ==================== -->
   <script>
     // =========================================================================
-    // STATE & CONFIGURATION
+    // STATE & CONFIGURATION (Storage keys kept identical to preserve all data)
     // =========================================================================
     const STORAGE_KEY_RECEIPTS = 'snapledger_receipts_v1';
     const STORAGE_KEY_WEBHOOK = 'snapledger_gas_webhook_v1';
@@ -633,6 +751,15 @@
     let selectedAccount = 'Personal';
     let webhookUrl = '';
     let geminiApiKey = '';
+
+    // Active image & crop state
+    let originalImageDataUrl = null;
+    let autoDetectedBox = null; // Normalized { ymin, xmin, ymax, xmax } in 0..1000
+    let activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 }; // 0..1000
+    let draftCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 }; // Editor draft
+    let isGrayscale = true; // Default to high-contrast grayscale to save storage
+    let cropModeLabel = 'Full'; // 'Auto-Cropped', 'Manual Crop', or 'Full'
+
     let currentImageBase64 = null; // Raw base64 string (without data URL prefix)
     let currentImageMime = 'image/jpeg';
     let currentImageDataUrl = null; // Full data:image/... URL for preview & storage
@@ -640,6 +767,9 @@
 
     let activeCameraStream = null;
     let currentFacingMode = 'environment';
+
+    // Drag state for manual crop handles
+    let dragState = null;
 
     // =========================================================================
     // DOM ELEMENTS
@@ -666,8 +796,24 @@
       imagePreviewWrapper: document.getElementById('imagePreviewWrapper'),
       receiptPreviewImg: document.getElementById('receiptPreviewImg'),
       ocrLoadingOverlay: document.getElementById('ocrLoadingOverlay'),
+      cropStatusBadge: document.getElementById('cropStatusBadge'),
+      cropStatusText: document.getElementById('cropStatusText'),
+      rotate90Btn: document.getElementById('rotate90Btn'),
+      openManualCropBtn: document.getElementById('openManualCropBtn'),
+      toggleGrayscaleBtn: document.getElementById('toggleGrayscaleBtn'),
+      grayscaleBtnLabel: document.getElementById('grayscaleBtnLabel'),
       rescanBtn: document.getElementById('rescanBtn'),
       clearImageBtn: document.getElementById('clearImageBtn'),
+
+      manualCropModal: document.getElementById('manualCropModal'),
+      closeManualCropModal: document.getElementById('closeManualCropModal'),
+      cropStage: document.getElementById('cropStage'),
+      cropStageImg: document.getElementById('cropStageImg'),
+      cropSelectionBox: document.getElementById('cropSelectionBox'),
+      cropModalRotateBtn: document.getElementById('cropModalRotateBtn'),
+      resetAutoCropBtn: document.getElementById('resetAutoCropBtn'),
+      resetFullFrameBtn: document.getElementById('resetFullFrameBtn'),
+      applyManualCropBtn: document.getElementById('applyManualCropBtn'),
 
       cameraModal: document.getElementById('cameraModal'),
       closeCameraModal: document.getElementById('closeCameraModal'),
@@ -839,7 +985,7 @@
     }
 
     // =========================================================================
-    // LIVE CAMERA & IMAGE PROCESSING
+    // LIVE CAMERA, ROTATION, CROP RENDERING & GRAYSCALE ENGINE
     // =========================================================================
     async function openLiveCamera() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -877,7 +1023,7 @@
       const video = el.cameraVideo;
       if (!video.videoWidth || !video.videoHeight) return;
 
-      const MAX_DIM = 1800;
+      const MAX_DIM = 1600;
       let width = video.videoWidth;
       let height = video.videoHeight;
       if (width > height && width > MAX_DIM) {
@@ -895,7 +1041,7 @@
 
       const capturedDataUrl = canvas.toDataURL('image/jpeg', 0.88);
       stopLiveCamera();
-      setActiveImage(capturedDataUrl, 'image/jpeg');
+      initializeNewImage(capturedDataUrl);
       runGeminiOCR();
     }
 
@@ -909,7 +1055,7 @@
       reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-          const MAX_DIM = 1800;
+          const MAX_DIM = 1600;
           let width = img.width;
           let height = img.height;
           if (width > height && width > MAX_DIM) {
@@ -927,7 +1073,7 @@
           ctx.drawImage(img, 0, 0, width, height);
 
           const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.88);
-          setActiveImage(compressedDataUrl, 'image/jpeg');
+          initializeNewImage(compressedDataUrl);
           runGeminiOCR();
         };
         img.onerror = () => showToast('Could not read the selected image.', 'error');
@@ -936,16 +1082,127 @@
       reader.readAsDataURL(file);
     }
 
-    function setActiveImage(dataUrl, mimeType) {
-      currentImageDataUrl = dataUrl;
-      currentImageMime = mimeType;
-      currentImageBase64 = dataUrl.split(',')[1];
-      el.receiptPreviewImg.src = dataUrl;
-      el.uploadPrompt.classList.add('hidden');
-      el.imagePreviewWrapper.classList.remove('hidden');
+    async function initializeNewImage(dataUrl) {
+      originalImageDataUrl = dataUrl;
+      autoDetectedBox = null;
+      activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+      cropModeLabel = 'Full';
+      await renderProcessedOutput();
+    }
+
+    // Rotate the base image 90 degrees clockwise
+    function rotateImage90(reopenCropEditor = false) {
+      if (!originalImageDataUrl) return;
+
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.createElement('canvas');
+        // Swap width & height for 90-degree rotation
+        canvas.width = img.height;
+        canvas.height = img.width;
+        const ctx = canvas.getContext('2d');
+
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((90 * Math.PI) / 180);
+        ctx.drawImage(img, -img.width / 2, -img.height / 2);
+
+        originalImageDataUrl = canvas.toDataURL('image/jpeg', 0.90);
+        autoDetectedBox = null;
+        activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+        cropModeLabel = 'Full';
+
+        await renderProcessedOutput();
+
+        if (reopenCropEditor && !el.manualCropModal.classList.contains('hidden')) {
+          draftCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+          el.cropStageImg.src = originalImageDataUrl;
+          updateCropBoxUI();
+        }
+        showToast('Rotated 90° clockwise.', 'info');
+      };
+      img.src = originalImageDataUrl;
+    }
+
+    // Renders activeCropBox + optional high-contrast grayscale into currentImageDataUrl
+    function renderProcessedOutput() {
+      if (!originalImageDataUrl) return Promise.resolve();
+
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const { ymin, xmin, ymax, xmax } = activeCropBox;
+          const sx = Math.max(0, Math.round((xmin / 1000) * img.width));
+          const sy = Math.max(0, Math.round((ymin / 1000) * img.height));
+          const sw = Math.max(40, Math.min(img.width - sx, Math.round(((xmax - xmin) / 1000) * img.width)));
+          const sh = Math.max(40, Math.min(img.height - sy, Math.round(((ymax - ymin) / 1000) * img.height)));
+
+          // Cap processed output dimension to 1400px for compact storage
+          const MAX_OUT_DIM = 1400;
+          let dw = sw;
+          let dh = sh;
+          if (dw > dh && dw > MAX_OUT_DIM) {
+            dh = Math.round((dh * MAX_OUT_DIM) / dw);
+            dw = MAX_OUT_DIM;
+          } else if (dh > MAX_OUT_DIM) {
+            dw = Math.round((dw * MAX_OUT_DIM) / dh);
+            dh = MAX_OUT_DIM;
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = dw;
+          canvas.height = dh;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+
+          // Convert to high-contrast grayscale if enabled (saves ~45% file size & sharpens thermal ink)
+          if (isGrayscale) {
+            const imgData = ctx.getImageData(0, 0, dw, dh);
+            const data = imgData.data;
+            const contrast = 1.18; // Subtle contrast boost for faint thermal text
+            for (let i = 0; i < data.length; i += 4) {
+              let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+              lum = (lum - 128) * contrast + 128;
+              lum = lum < 0 ? 0 : (lum > 255 ? 255 : lum);
+              data[i] = lum;
+              data[i + 1] = lum;
+              data[i + 2] = lum;
+            }
+            ctx.putImageData(imgData, 0, 0);
+          }
+
+          const quality = isGrayscale ? 0.78 : 0.82;
+          const finalDataUrl = canvas.toDataURL('image/jpeg', quality);
+
+          currentImageDataUrl = finalDataUrl;
+          currentImageMime = 'image/jpeg';
+          currentImageBase64 = finalDataUrl.split(',')[1];
+          el.receiptPreviewImg.src = finalDataUrl;
+          el.uploadPrompt.classList.add('hidden');
+          el.imagePreviewWrapper.classList.remove('hidden');
+
+          const finalKb = Math.max(1, Math.round((finalDataUrl.length * 0.75) / 1024));
+          el.grayscaleBtnLabel.textContent = isGrayscale ? 'B&W: On' : 'Color';
+          el.cropStatusText.textContent = `${cropModeLabel} • ${isGrayscale ? 'Grayscale' : 'Color'} (${finalKb} KB)`;
+          el.cropStatusBadge.classList.remove('hidden');
+
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = originalImageDataUrl;
+      });
+    }
+
+    async function toggleGrayscaleMode() {
+      isGrayscale = !isGrayscale;
+      await renderProcessedOutput();
+      showToast(isGrayscale ? 'Converted to compact Grayscale.' : 'Switched to original Color.', 'info');
     }
 
     function clearActiveImage() {
+      originalImageDataUrl = null;
+      autoDetectedBox = null;
+      activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+      cropModeLabel = 'Full';
       currentImageDataUrl = null;
       currentImageBase64 = null;
       el.receiptPreviewImg.src = '';
@@ -953,7 +1210,103 @@
       el.cameraCaptureInput.value = '';
       el.uploadPrompt.classList.remove('hidden');
       el.imagePreviewWrapper.classList.add('hidden');
+      el.cropStatusBadge.classList.add('hidden');
       el.aiBadge.classList.add('hidden');
+    }
+
+    // =========================================================================
+    // INTERACTIVE MANUAL DRAG CROPPER
+    // =========================================================================
+    function openManualCropModal() {
+      if (!originalImageDataUrl) return;
+      draftCropBox = { ...activeCropBox };
+      el.cropStageImg.src = originalImageDataUrl;
+      el.manualCropModal.classList.remove('hidden');
+      updateCropBoxUI();
+    }
+
+    function closeManualCropModal() {
+      el.manualCropModal.classList.add('hidden');
+      dragState = null;
+    }
+
+    function updateCropBoxUI() {
+      const { ymin, xmin, ymax, xmax } = draftCropBox;
+      el.cropSelectionBox.style.left = `${xmin / 10}%`;
+      el.cropSelectionBox.style.top = `${ymin / 10}%`;
+      el.cropSelectionBox.style.width = `${(xmax - xmin) / 10}%`;
+      el.cropSelectionBox.style.height = `${(ymax - ymin) / 10}%`;
+    }
+
+    function startCropDrag(e) {
+      const target = e.target.closest('[data-drag-mode]');
+      if (!target) return;
+      e.preventDefault();
+
+      const point = e.touches ? e.touches[0] : e;
+      const stageRect = el.cropStage.getBoundingClientRect();
+      if (!stageRect.width || !stageRect.height) return;
+
+      dragState = {
+        mode: target.getAttribute('data-drag-mode'),
+        startX: point.clientX,
+        startY: point.clientY,
+        stageWidth: stageRect.width,
+        stageHeight: stageRect.height,
+        initialBox: { ...draftCropBox }
+      };
+    }
+
+    function onCropDragMove(e) {
+      if (!dragState) return;
+      e.preventDefault();
+
+      const point = e.touches ? e.touches[0] : e;
+      const dxNorm = ((point.clientX - dragState.startX) / dragState.stageWidth) * 1000;
+      const dyNorm = ((point.clientY - dragState.startY) / dragState.stageHeight) * 1000;
+      const init = dragState.initialBox;
+      const MIN_SIZE = 60; // Minimum 6% width/height
+
+      let { ymin, xmin, ymax, xmax } = init;
+      const mode = dragState.mode;
+
+      if (mode === 'move') {
+        const w = init.xmax - init.xmin;
+        const h = init.ymax - init.ymin;
+        xmin = Math.max(0, Math.min(1000 - w, init.xmin + dxNorm));
+        ymin = Math.max(0, Math.min(1000 - h, init.ymin + dyNorm));
+        xmax = xmin + w;
+        ymax = ymin + h;
+      } else {
+        if (mode.includes('w')) {
+          xmin = Math.max(0, Math.min(init.xmax - MIN_SIZE, init.xmin + dxNorm));
+        }
+        if (mode.includes('e')) {
+          xmax = Math.min(1000, Math.max(init.xmin + MIN_SIZE, init.xmax + dxNorm));
+        }
+        if (mode.includes('n')) {
+          ymin = Math.max(0, Math.min(init.ymax - MIN_SIZE, init.ymin + dyNorm));
+        }
+        if (mode.includes('s')) {
+          ymax = Math.min(1000, Math.max(init.ymin + MIN_SIZE, init.ymax + dyNorm));
+        }
+      }
+
+      draftCropBox = { ymin, xmin, ymax, xmax };
+      updateCropBoxUI();
+    }
+
+    function endCropDrag() {
+      dragState = null;
+    }
+
+    async function applyManualCrop() {
+      activeCropBox = { ...draftCropBox };
+      const isFull = activeCropBox.xmin <= 5 && activeCropBox.ymin <= 5 && activeCropBox.xmax >= 995 && activeCropBox.ymax >= 995;
+      cropModeLabel = isFull ? 'Full' : 'Manual Crop';
+      closeManualCropModal();
+      await renderProcessedOutput();
+      showToast('Crop updated!', 'success');
     }
 
     function generateSampleReceipt() {
@@ -1034,21 +1387,18 @@
       ctx.fillText('Thank you for visiting us!', 260, y + 28);
 
       const sampleDataUrl = canvas.toDataURL('image/jpeg', 0.9);
-      setActiveImage(sampleDataUrl, 'image/jpeg');
-      runGeminiOCR();
+      initializeNewImage(sampleDataUrl).then(() => runGeminiOCR());
     }
 
     // =========================================================================
-    // GEMINI AI OCR & DATE NORMALIZATION
+    // GEMINI AI OCR, AUTO-CROP BOUNDING BOX & DATE NORMALIZATION
     // =========================================================================
     function normalizeReceiptDate(rawDate) {
       if (!rawDate) return '';
       const cleaned = String(rawDate).trim().split(/[T\s]/)[0];
 
-      // Already YYYY-MM-DD
       if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
 
-      // Handle DD/MM/YYYY, DD-MM-YYYY, or DD.MM.YYYY (including 2-digit years)
       const dmy = cleaned.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/);
       if (dmy) {
         const day = dmy[1].padStart(2, '0');
@@ -1059,7 +1409,6 @@
         }
       }
 
-      // Fallback to JS Date parser for text months (e.g., "18 Nov 2026")
       const parsedObj = new Date(rawDate);
       if (!isNaN(parsedObj.getTime())) {
         return parsedObj.toISOString().split('T')[0];
@@ -1090,7 +1439,9 @@
     }
 
     async function runGeminiOCR() {
-      if (!currentImageBase64) return;
+      const sourceDataUrl = originalImageDataUrl || currentImageDataUrl;
+      if (!sourceDataUrl) return;
+      const sourceBase64 = sourceDataUrl.split(',')[1];
 
       const activeKey = (geminiApiKey || '').trim();
       if (!activeKey) {
@@ -1110,7 +1461,8 @@
 - amount: The final grand total paid as a plain number (no currency symbol).
 - currency: 3-letter ISO currency code (e.g., MYR, USD, SGD, EUR, GBP, JPY). Look for RM/MYR, $, etc. Default to MYR if RM is shown or ambiguous.
 - category: Pick the closest match from ["Food & Dining", "Groceries", "Transport & Fuel", "Shopping", "Utilities & Bills", "Health & Pharmacy", "Office & Business", "Other"].
-- notes: A concise 3-8 word summary of the main items purchased.`;
+- notes: A concise 3-8 word summary of the main items purchased.
+- receiptBox: Tight bounding box enclosing ONLY the physical receipt paper (excluding surrounding table, hand, or background) in normalized coordinates from 0 to 1000: { ymin, xmin, ymax, xmax }.`;
 
       const payload = {
         contents: [{
@@ -1120,7 +1472,7 @@
             {
               inlineData: {
                 mimeType: currentImageMime,
-                data: currentImageBase64
+                data: sourceBase64
               }
             }
           ]
@@ -1135,9 +1487,19 @@
               amount: { type: "NUMBER" },
               currency: { type: "STRING" },
               category: { type: "STRING" },
-              notes: { type: "STRING" }
+              notes: { type: "STRING" },
+              receiptBox: {
+                type: "OBJECT",
+                properties: {
+                  ymin: { type: "NUMBER" },
+                  xmin: { type: "NUMBER" },
+                  ymax: { type: "NUMBER" },
+                  xmax: { type: "NUMBER" }
+                },
+                required: ["ymin", "xmin", "ymax", "xmax"]
+              }
             },
-            required: ["merchant", "date", "amount", "currency", "category", "notes"]
+            required: ["merchant", "date", "amount", "currency", "category", "notes", "receiptBox"]
           }
         }
       };
@@ -1155,6 +1517,29 @@
 
         if (!rawText) throw new Error('Empty OCR response from AI.');
         const parsed = JSON.parse(rawText);
+
+        // Save auto-detected bounding box (with 2% safety padding) & apply auto-crop
+        if (parsed.receiptBox) {
+          const { ymin, xmin, ymax, xmax } = parsed.receiptBox;
+          if (ymax > ymin && xmax > xmin) {
+            const PAD = 20;
+            autoDetectedBox = {
+              ymin: Math.max(0, ymin - PAD),
+              xmin: Math.max(0, xmin - PAD),
+              ymax: Math.min(1000, ymax + PAD),
+              xmax: Math.min(1000, xmax + PAD)
+            };
+            const areaRatio = ((autoDetectedBox.ymax - autoDetectedBox.ymin) / 1000) * ((autoDetectedBox.xmax - autoDetectedBox.xmin) / 1000);
+            if (areaRatio <= 0.88) {
+              activeCropBox = { ...autoDetectedBox };
+              cropModeLabel = 'Auto-Cropped';
+            } else {
+              activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+              cropModeLabel = 'Full';
+            }
+            await renderProcessedOutput();
+          }
+        }
 
         if (parsed.merchant) el.merchantInput.value = parsed.merchant;
 
@@ -1180,7 +1565,7 @@
 
         el.aiBadge.classList.remove('hidden');
         if (normalizedDate) {
-          showToast('Receipt details extracted by AI!', 'success');
+          showToast('Receipt cropped & extracted by AI!', 'success');
         }
       } catch (err) {
         console.error('OCR Error:', err);
@@ -1524,7 +1909,7 @@
               <i data-lucide="inbox" class="w-6 h-6 text-slate-300"></i>
             </div>
             <p class="text-sm font-semibold text-slate-600">${receipts.length === 0 ? 'No receipts recorded yet' : 'No matching receipts found'}</p>
-            <p class="text-xs text-slate-400 mt-1 max-w-xs">${receipts.length === 0 ? 'Snap a photo, upload a receipt, or click "Try Sample Receipt" to see AI extraction in action.' : 'Try adjusting your search or filter settings.'}</p>
+            <p class="text-xs text-slate-400 mt-1 max-w-xs">${receipts.length === 0 ? 'Snap a photo above, upload a receipt, or click "Try Sample Receipt" to see AI extraction in action.' : 'Try adjusting your search or filter settings.'}</p>
           </div>
         `;
         lucide.createIcons({ nodes: [el.receiptList] });
@@ -1720,8 +2105,36 @@
       });
 
       el.demoReceiptBtn.addEventListener('click', generateSampleReceipt);
+      el.rotate90Btn.addEventListener('click', () => rotateImage90(false));
+      el.openManualCropBtn.addEventListener('click', openManualCropModal);
+      el.toggleGrayscaleBtn.addEventListener('click', toggleGrayscaleMode);
       el.rescanBtn.addEventListener('click', runGeminiOCR);
       el.clearImageBtn.addEventListener('click', clearActiveImage);
+
+      // Manual drag crop events (mouse + touch)
+      el.closeManualCropModal.addEventListener('click', closeManualCropModal);
+      el.cropModalRotateBtn.addEventListener('click', () => rotateImage90(true));
+      el.cropStage.addEventListener('mousedown', startCropDrag);
+      el.cropStage.addEventListener('touchstart', startCropDrag, { passive: false });
+      window.addEventListener('mousemove', onCropDragMove);
+      window.addEventListener('touchmove', onCropDragMove, { passive: false });
+      window.addEventListener('mouseup', endCropDrag);
+      window.addEventListener('touchend', endCropDrag);
+
+      el.resetAutoCropBtn.addEventListener('click', () => {
+        if (autoDetectedBox) {
+          draftCropBox = { ...autoDetectedBox };
+          updateCropBoxUI();
+          showToast('Reset to AI auto-detected box.', 'info');
+        } else {
+          showToast('No auto-detected box available — drag handles to adjust.', 'warning');
+        }
+      });
+      el.resetFullFrameBtn.addEventListener('click', () => {
+        draftCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+        updateCropBoxUI();
+      });
+      el.applyManualCropBtn.addEventListener('click', applyManualCrop);
 
       el.receiptForm.addEventListener('submit', handleFormSubmit);
 
@@ -1769,7 +2182,7 @@
         updateStats();
         closeSetupModal();
         showToast('Settings saved locally in your browser!', 'success');
-        if (currentImageBase64 && geminiApiKey) {
+        if ((originalImageDataUrl || currentImageBase64) && geminiApiKey) {
           runGeminiOCR();
         }
       });
