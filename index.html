@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SnapLedger — AI Receipt Tracker (Sheets & Drive Sync)</title>
+  <title>SnapLedger — AI Receipt Tracker (Multi-Device Sync & Reports)</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Inter Font -->
@@ -12,13 +12,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- JSZip for Bundled Report + Receipt Images ZIP Download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: #f8fafc;
       color: #0f172a;
     }
-    /* Animated laser scan line for OCR loading state */
     @keyframes scanLaser {
       0% { top: 0%; opacity: 0.9; }
       50% { top: 92%; opacity: 1; }
@@ -33,7 +34,6 @@
       box-shadow: 0 0 14px 3px rgba(99, 102, 241, 0.65);
       animation: scanLaser 2s ease-in-out infinite;
     }
-    /* Custom subtle scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -48,7 +48,6 @@
     ::-webkit-scrollbar-thumb:hover {
       background: #94a3b8;
     }
-    /* Prevent touch scroll while dragging crop handles */
     .touch-none-crop {
       touch-action: none;
       user-select: none;
@@ -60,7 +59,7 @@
 
   <!-- ==================== HEADER ==================== -->
   <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
       <!-- Brand -->
       <div class="flex items-center gap-2.5 min-w-0">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-sm shrink-0">
@@ -68,33 +67,38 @@
         </div>
         <div class="truncate">
           <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight truncate">SnapLedger</h1>
-          <p class="text-[11px] text-slate-500 font-medium hidden sm:block">AI OCR • Fast Crop • Grayscale • Google Sync</p>
+          <p class="text-[11px] text-slate-500 font-medium hidden sm:block">AI OCR • Multi-Device Sync • Bundled Reports</p>
         </div>
       </div>
 
       <!-- Right Actions -->
-      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+        <!-- Cloud Pull / Refresh Sync Button -->
+        <button id="syncCloudBtn" type="button" title="Sync Across Devices (Pull from Google Sheets)" class="hidden inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/80 transition-all active:scale-[0.98] cursor-pointer">
+          <i id="syncCloudIcon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+          <span class="hidden md:inline">Sync</span>
+        </button>
+
         <!-- Manage Companies / Accounts Button -->
-        <button id="openAccountsBtn" type="button" title="Manage Companies & Accounts" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-all active:scale-[0.98] cursor-pointer">
+        <button id="openAccountsBtn" type="button" title="Manage Companies & Accounts" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 transition-all active:scale-[0.98] cursor-pointer">
           <i data-lucide="building-2" class="w-4 h-4"></i>
           <span class="hidden sm:inline">Companies</span>
         </button>
 
+        <!-- Reports & Download Builder Button -->
+        <button id="openReportModalBtn" type="button" title="Download Monthly / Annual / Company Reports" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all active:scale-[0.98] cursor-pointer">
+          <i data-lucide="file-archive" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Reports</span>
+        </button>
+
         <!-- Settings & Google Sync Button (Inline SVG so gear always renders) -->
-        <button id="openSetupBtn" type="button" class="inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition-all active:scale-[0.98] cursor-pointer">
+        <button id="openSetupBtn" type="button" class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border transition-all active:scale-[0.98] cursor-pointer">
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
           <span id="syncStatusText" class="hidden sm:inline">Setup & Sync</span>
-          <span class="sm:hidden">Setup</span>
           <svg class="w-4 h-4 opacity-75" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
-        </button>
-
-        <!-- Export CSV Button -->
-        <button id="exportCsvBtn" type="button" title="Export CSV" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all active:scale-[0.98] cursor-pointer">
-          <i data-lucide="download" class="w-4 h-4"></i>
-          <span class="hidden md:inline">Export CSV</span>
         </button>
       </div>
     </div>
@@ -118,13 +122,10 @@
       <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left Sub-Column: Camera / Upload & Fast Cropped Preview -->
         <div class="lg:col-span-5 space-y-3">
-          <!-- Hidden File Inputs -->
           <input type="file" id="fileUploadInput" accept="image/*" class="hidden">
           <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" class="hidden">
 
-          <!-- Dropzone / Preview Container -->
           <div id="dropzone" class="relative rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 transition-all overflow-hidden">
-            <!-- Empty State -->
             <div id="uploadPrompt" class="p-6 text-center space-y-4">
               <div class="w-12 h-12 rounded-2xl bg-white shadow-xs border border-slate-200/80 mx-auto flex items-center justify-center text-indigo-600">
                 <i data-lucide="camera" class="w-6 h-6"></i>
@@ -145,11 +146,9 @@
               </div>
             </div>
 
-            <!-- Preview State -->
             <div id="imagePreviewWrapper" class="hidden relative bg-slate-900 flex items-center justify-center min-h-[250px] max-h-[360px]">
               <img id="receiptPreviewImg" src="" alt="Receipt Preview" class="max-h-[360px] w-auto object-contain mx-auto">
 
-              <!-- OCR Scanning Overlay -->
               <div id="ocrLoadingOverlay" class="hidden absolute inset-0 bg-slate-900/65 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
                 <div class="scan-laser"></div>
                 <div class="w-10 h-10 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin mb-3"></div>
@@ -157,13 +156,11 @@
                 <p class="text-xs text-slate-300 mt-1">Extracting merchant, date & amount</p>
               </div>
 
-              <!-- Size & Mode Status Badge -->
               <div id="cropStatusBadge" class="hidden absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900/85 text-emerald-300 border border-white/10 text-[11px] font-semibold backdrop-blur-sm shadow-xs">
                 <i data-lucide="crop" class="w-3 h-3"></i>
                 <span id="cropStatusText">Full • Grayscale</span>
               </div>
 
-              <!-- Rotate / Crop / Grayscale / Rescan / Clear Controls -->
               <div id="previewControls" class="absolute top-3 right-3 flex flex-wrap items-center justify-end gap-1.5 max-w-[94%]">
                 <button id="rotate90Btn" type="button" title="Rotate 90° Clockwise" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 text-white text-[11px] font-semibold backdrop-blur-sm transition-colors cursor-pointer">
                   <i data-lucide="rotate-cw" class="w-3.5 h-3.5 text-amber-300"></i>
@@ -198,7 +195,6 @@
             </span>
           </div>
 
-          <!-- Merchant -->
           <div>
             <label for="merchantInput" class="block text-xs font-semibold text-slate-700 mb-1">Merchant / Store Name *</label>
             <div class="relative">
@@ -207,7 +203,6 @@
             </div>
           </div>
 
-          <!-- Date & Amount Row -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="dateInput" class="block text-xs font-semibold text-slate-700 mb-1">Receipt Date *</label>
@@ -232,7 +227,6 @@
             </div>
           </div>
 
-          <!-- Category & Notes -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label for="categoryInput" class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
@@ -253,7 +247,6 @@
             </div>
           </div>
 
-          <!-- Account / Company Tick Selector -->
           <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <label class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
@@ -265,18 +258,13 @@
                 Register New
               </button>
             </div>
-            <!-- Tickable Account Pills -->
-            <div id="accountTickList" class="flex flex-wrap gap-2">
-              <!-- Populated via JS -->
-            </div>
-            <!-- Tax Deductible Checkbox -->
+            <div id="accountTickList" class="flex flex-wrap gap-2"></div>
             <label class="inline-flex items-center gap-2 pt-1.5 border-t border-slate-200/70 w-full cursor-pointer select-none">
               <input type="checkbox" id="taxDeductibleInput" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
               <span class="text-xs font-medium text-slate-700">Mark as <strong class="text-slate-900">Tax Deductible / Claimable</strong></span>
             </label>
           </div>
 
-          <!-- Submit Button -->
           <button type="submit" id="saveReceiptBtn" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-semibold text-sm shadow-sm hover:shadow transition-all flex items-center justify-center gap-2 active:scale-[0.99] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
             <i data-lucide="save" class="w-4 h-4"></i>
             <span id="saveBtnLabel">Save Receipt</span>
@@ -285,104 +273,338 @@
       </div>
     </section>
 
-    <!-- 2. MIDDLE SECTION: KPI Summary Strip (Below Save & Sync Button) -->
-    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <!-- Total Spent -->
-      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Tracked</p>
-          <p id="statTotalAmount" class="text-2xl font-extrabold text-slate-900 mt-1">MYR 0.00</p>
-          <p id="statMonthAmount" class="text-xs text-slate-500 mt-0.5">This month: MYR 0.00</p>
+    <!-- 2. MIDDLE SECTION: Display Scope Switcher (Monthly vs All) & KPI Summary Strip -->
+    <section class="space-y-3">
+      <!-- Scope & Sync Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 border border-slate-200/80 shadow-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400 mr-1">Display:</span>
+          <div class="inline-flex rounded-xl bg-slate-100 p-1">
+            <button id="scopeMonthlyBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white text-indigo-700 shadow-xs">
+              Monthly
+            </button>
+            <button id="scopeAllBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900">
+              All Records
+            </button>
+          </div>
+          <input type="month" id="displayMonthPicker" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:border-indigo-500 outline-none cursor-pointer">
         </div>
-        <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-          <i data-lucide="wallet" class="w-5 h-5"></i>
+
+        <div class="flex items-center gap-2 text-xs text-slate-500">
+          <span id="lastSyncedLabel" class="hidden sm:inline text-[11px] text-slate-400">Local only</span>
+          <button id="kpiRefreshSyncBtn" type="button" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold border border-sky-200/80 transition-colors cursor-pointer">
+            <i data-lucide="cloud-download" class="w-3.5 h-3.5"></i>
+            Sync Devices
+          </button>
         </div>
       </div>
 
-      <!-- Total Receipts -->
-      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Receipts Scanned</p>
-          <p id="statTotalCount" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
-          <p class="text-xs text-slate-500 mt-0.5">AI-extracted records</p>
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <div>
+            <p id="statTotalLabel" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Monthly Total</p>
+            <p id="statTotalAmount" class="text-2xl font-extrabold text-slate-900 mt-1">MYR 0.00</p>
+            <p id="statSubAmount" class="text-xs text-slate-500 mt-0.5">All-time: MYR 0.00</p>
+          </div>
+          <div class="w-11 h-11 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <i data-lucide="wallet" class="w-5 h-5"></i>
+          </div>
         </div>
-        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-          <i data-lucide="scan-line" class="w-5 h-5"></i>
-        </div>
-      </div>
 
-      <!-- Cloud Sync Status -->
-      <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Google Cloud Sync</p>
-          <p id="statSyncedCount" class="text-2xl font-extrabold text-slate-900 mt-1">0 / 0</p>
-          <p id="statSyncHint" class="text-xs text-slate-500 mt-0.5">Sheets & Drive backup</p>
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <div>
+            <p id="statCountLabel" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Receipts (Month)</p>
+            <p id="statTotalCount" class="text-2xl font-extrabold text-slate-900 mt-1">0</p>
+            <p id="statTaxSub" class="text-xs text-slate-500 mt-0.5">Tax claimable: MYR 0.00</p>
+          </div>
+          <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="scan-line" class="w-5 h-5"></i>
+          </div>
         </div>
-        <div class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
-          <i data-lucide="cloud-upload" class="w-5 h-5"></i>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Google Cloud Sync</p>
+            <p id="statSyncedCount" class="text-2xl font-extrabold text-slate-900 mt-1">0 / 0</p>
+            <p id="statSyncHint" class="text-xs text-slate-500 mt-0.5">Sheets & Drive backup</p>
+          </div>
+          <div class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <i data-lucide="cloud-upload" class="w-5 h-5"></i>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- 3. BOTTOM SECTION: Recorded Receipts & Cloud Ledger -->
-    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col">
-      <div class="px-5 py-4 border-b border-slate-100 space-y-3">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
+    <!-- 3. BOTTOM SECTION: Hidden-by-Default Recorded Receipts Drawer -->
+    <section class="space-y-3">
+      <!-- Action Bar to Expand/Collapse Receipts or Open Report Builder -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-5 py-4 border border-slate-200/80 shadow-xs">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
             <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+          </div>
+          <div>
             <h2 class="font-bold text-slate-900 text-sm sm:text-base">Recorded Receipts</h2>
-          </div>
-
-          <!-- Search Input -->
-          <div class="relative w-full sm:w-64">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input type="text" id="searchInput" placeholder="Search merchant, company..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+            <p id="drawerSummarySubtitle" class="text-xs text-slate-500">Hidden to keep workspace clean — click to view or edit</p>
           </div>
         </div>
-
-        <!-- Filters Row: Company/Account, Category & Tax Toggle -->
-        <div class="flex flex-wrap items-center gap-2">
-          <select id="filterAccount" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer font-medium text-slate-700">
-            <option value="ALL">All Companies / Accounts</option>
-          </select>
-          <select id="filterCategory" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer text-slate-700">
-            <option value="ALL">All Categories</option>
-            <option value="Food & Dining">Food & Dining</option>
-            <option value="Groceries">Groceries</option>
-            <option value="Transport & Fuel">Transport & Fuel</option>
-            <option value="Shopping">Shopping</option>
-            <option value="Utilities & Bills">Utilities & Bills</option>
-            <option value="Health & Pharmacy">Health & Pharmacy</option>
-            <option value="Office & Business">Office & Business</option>
-            <option value="Other">Other</option>
-          </select>
-          <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer select-none transition-colors">
-            <input type="checkbox" id="filterTaxOnly" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
-            Tax Only
-          </label>
+        <div class="flex items-center gap-2">
+          <button id="quickReportBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold transition-colors cursor-pointer">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            Download Report
+          </button>
+          <button id="toggleReceiptsBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] cursor-pointer">
+            <i id="toggleReceiptsIcon" data-lucide="eye" class="w-4 h-4"></i>
+            <span id="toggleReceiptsLabel">View Receipts (0)</span>
+          </button>
         </div>
       </div>
 
-      <!-- Filtered Summary / Tax Extraction Bar -->
-      <div id="filteredSummaryBar" class="hidden px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-2 text-indigo-900">
-          <i data-lucide="filter" class="w-3.5 h-3.5 text-indigo-600"></i>
-          <span id="filteredSummaryText" class="font-semibold">Showing 0 receipts</span>
-        </div>
-        <button id="exportFilteredBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-colors cursor-pointer">
-          <i data-lucide="download" class="w-3 h-3"></i>
-          Export Filtered CSV
-        </button>
-      </div>
+      <!-- Collapsible Ledger Panel (HIDDEN BY DEFAULT) -->
+      <div id="receiptsPanel" class="hidden bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex-col">
+        <div class="px-5 py-4 border-b border-slate-100 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span id="ledgerScopeBadge" class="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-lg">Showing Monthly</span>
+            </div>
 
-      <!-- Receipt List Container -->
-      <div id="receiptList" class="divide-y divide-slate-100 min-h-[280px] max-h-[680px] overflow-y-auto">
-        <!-- Populated via JS -->
+            <!-- Search Input -->
+            <div class="relative w-full sm:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="searchInput" placeholder="Search merchant, company..." class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none">
+            </div>
+          </div>
+
+          <!-- Filters Row -->
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filterAccount" class="flex-1 min-w-[140px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer font-medium text-slate-700">
+              <option value="ALL">All Companies / Accounts</option>
+            </select>
+            <select id="filterCategory" class="flex-1 min-w-[130px] px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white outline-none focus:border-indigo-500 cursor-pointer text-slate-700">
+              <option value="ALL">All Categories</option>
+              <option value="Food & Dining">Food & Dining</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Transport & Fuel">Transport & Fuel</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Utilities & Bills">Utilities & Bills</option>
+              <option value="Health & Pharmacy">Health & Pharmacy</option>
+              <option value="Office & Business">Office & Business</option>
+              <option value="Other">Other</option>
+            </select>
+            <label class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer select-none transition-colors">
+              <input type="checkbox" id="filterTaxOnly" class="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+              Tax Only
+            </label>
+          </div>
+        </div>
+
+        <!-- Filtered Summary Bar -->
+        <div id="filteredSummaryBar" class="hidden px-5 py-2.5 bg-indigo-50/80 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-indigo-900">
+            <i data-lucide="filter" class="w-3.5 h-3.5 text-indigo-600"></i>
+            <span id="filteredSummaryText" class="font-semibold">Showing 0 receipts</span>
+          </div>
+          <button id="exportFilteredBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-colors cursor-pointer">
+            <i data-lucide="download" class="w-3 h-3"></i>
+            Export Filtered CSV
+          </button>
+        </div>
+
+        <!-- Receipt List Container -->
+        <div id="receiptList" class="divide-y divide-slate-100 min-h-[200px] max-h-[650px] overflow-y-auto"></div>
       </div>
     </section>
   </main>
 
-  <!-- ==================== FAST CROP EDITOR MODAL (PRESS OK TO APPLY) ==================== -->
+  <!-- ==================== FLEXIBLE REPORT & BUNDLE DOWNLOAD MODAL ==================== -->
+  <div id="reportModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="file-archive" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-900 text-base">Download Report & Receipts</h3>
+            <p class="text-xs text-slate-500">Bundle CSV summary + all receipt images in one ZIP, or print PDF</p>
+          </div>
+        </div>
+        <button id="closeReportModal" type="button" class="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4 overflow-y-auto text-sm">
+        <!-- Period Type -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">1. Report Period</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-report-period="monthly" class="report-period-btn px-3 py-2 rounded-xl text-xs font-semibold border border-indigo-600 bg-indigo-600 text-white cursor-pointer">Monthly</button>
+            <button type="button" data-report-period="annual" class="report-period-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer">Annual</button>
+            <button type="button" data-report-period="all" class="report-period-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer">All Time</button>
+          </div>
+        </div>
+
+        <!-- Dynamic Month or Year Picker -->
+        <div id="reportMonthWrap">
+          <label for="reportMonthInput" class="block text-xs font-semibold text-slate-700 mb-1">Select Month</label>
+          <input type="month" id="reportMonthInput" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium focus:border-indigo-500 outline-none">
+        </div>
+        <div id="reportYearWrap" class="hidden">
+          <label for="reportYearInput" class="block text-xs font-semibold text-slate-700 mb-1">Select Year</label>
+          <select id="reportYearInput" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:border-indigo-500 outline-none"></select>
+        </div>
+
+        <!-- Company & Category Filters -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="reportAccountSelect" class="block text-xs font-semibold text-slate-700 mb-1">Company / Account</label>
+            <select id="reportAccountSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white focus:border-indigo-500 outline-none">
+              <option value="ALL">All Companies</option>
+            </select>
+          </div>
+          <div>
+            <label for="reportCategorySelect" class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+            <select id="reportCategorySelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white focus:border-indigo-500 outline-none">
+              <option value="ALL">All Categories</option>
+              <option value="Food & Dining">Food & Dining</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Transport & Fuel">Transport & Fuel</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Utilities & Bills">Utilities & Bills</option>
+              <option value="Health & Pharmacy">Health & Pharmacy</option>
+              <option value="Office & Business">Office & Business</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tax Only Checkbox -->
+        <label class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+          <input type="checkbox" id="reportTaxOnlyInput" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+          <span class="text-xs font-semibold text-slate-700">Include <strong>Tax Deductible / Claimable</strong> receipts only</span>
+        </label>
+
+        <!-- Live Preview Box -->
+        <div class="rounded-2xl bg-indigo-50/70 border border-indigo-100 p-4 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-500">Matching Selection</p>
+            <p id="reportPreviewCount" class="text-sm font-bold text-indigo-950 mt-0.5">0 receipts</p>
+            <p id="reportPreviewImages" class="text-xs text-indigo-700 mt-0.5">0 receipt photos available</p>
+          </div>
+          <div class="text-right">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-indigo-500">Total Amount</p>
+            <p id="reportPreviewTotal" class="text-lg font-extrabold text-indigo-900 mt-0.5">MYR 0.00</p>
+          </div>
+        </div>
+
+        <!-- Progress Bar for ZIP Packaging -->
+        <div id="zipProgressWrap" class="hidden space-y-1.5 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+          <div class="flex items-center justify-between text-xs font-semibold text-emerald-800">
+            <span id="zipProgressText">Packaging receipts...</span>
+            <span id="zipProgressPct">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-emerald-200 rounded-full overflow-hidden">
+            <div id="zipProgressBar" class="h-full bg-emerald-600 rounded-full transition-all duration-200" style="width: 5%"></div>
+          </div>
+        </div>
+
+        <!-- Download Buttons -->
+        <div class="space-y-2.5 pt-1">
+          <button id="downloadZipReportBtn" type="button" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-50">
+            <i data-lucide="file-archive" class="w-4 h-4"></i>
+            Download ZIP (CSV Report + All Receipt Photos)
+          </button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="printPdfReportBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              Print / Save PDF
+            </button>
+            <button id="downloadCsvOnlyBtn" type="button" class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              CSV Table Only
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EDIT RECEIPT MODAL ==================== -->
+  <div id="editModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden my-auto">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="pencil" class="w-4 h-4 text-indigo-600"></i>
+          <h3 class="font-bold text-slate-900 text-base">Edit Receipt</h3>
+        </div>
+        <button id="closeEditModal" type="button" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="editReceiptForm" class="p-5 space-y-3.5 text-sm">
+        <input type="hidden" id="editIdInput">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Merchant *</label>
+          <input type="text" id="editMerchantInput" required class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Date *</label>
+            <input type="date" id="editDateInput" required class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Amount *</label>
+            <div class="flex rounded-xl border border-slate-200 overflow-hidden">
+              <select id="editCurrencyInput" class="bg-slate-50 text-xs font-bold px-2 border-r border-slate-200 outline-none">
+                <option value="MYR">MYR</option>
+                <option value="USD">USD</option>
+                <option value="SGD">SGD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+                <option value="JPY">JPY</option>
+              </select>
+              <input type="number" id="editAmountInput" step="0.01" min="0" required class="w-full px-2.5 py-2 outline-none text-sm font-semibold">
+            </div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Company / Account</label>
+            <select id="editAccountInput" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Category</label>
+            <select id="editCategoryInput" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm outline-none">
+              <option value="Food & Dining">Food & Dining</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Transport & Fuel">Transport & Fuel</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Utilities & Bills">Utilities & Bills</option>
+              <option value="Health & Pharmacy">Health & Pharmacy</option>
+              <option value="Office & Business">Office & Business</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+          <input type="text" id="editNotesInput" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm">
+        </div>
+        <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+          <input type="checkbox" id="editTaxInput" class="w-4 h-4 rounded border-slate-300 text-indigo-600">
+          <span class="text-xs font-semibold text-slate-700">Tax Deductible / Claimable</span>
+        </label>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="cancelEditBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Cancel</button>
+          <button id="saveEditBtn" type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== FAST CROP EDITOR MODAL ==================== -->
   <div id="manualCropModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
     <div class="bg-slate-900 rounded-2xl max-w-xl w-full overflow-hidden shadow-2xl border border-slate-800 flex flex-col max-h-[92vh]">
       <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between text-white shrink-0">
@@ -398,14 +620,11 @@
         </button>
       </div>
 
-      <!-- Interactive Canvas Stage -->
       <div class="flex-1 bg-black p-4 flex items-center justify-center overflow-hidden min-h-[280px]">
         <div id="cropStage" class="relative inline-block select-none touch-none-crop">
           <img id="cropStageImg" src="" alt="Full Receipt Photo" class="block max-h-[60vh] max-w-full w-auto h-auto pointer-events-none select-none">
 
-          <!-- Selection Rectangle Overlay -->
           <div id="cropSelectionBox" data-drag-mode="move" style="left: 5%; top: 5%; width: 90%; height: 90%; box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.65);" class="absolute border-2 border-emerald-400 cursor-move">
-            <!-- Rule-of-thirds grid lines -->
             <div class="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
               <div class="border-r border-b border-white/20"></div>
               <div class="border-r border-b border-white/20"></div>
@@ -417,39 +636,18 @@
               <div class="border-r border-white/20"></div>
               <div></div>
             </div>
-
-            <!-- 4 Corner Drag Handles -->
-            <div data-drag-mode="nw" class="absolute -top-3 -left-3 w-7 h-7 flex items-center justify-center cursor-nwse-resize">
-              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
-            </div>
-            <div data-drag-mode="ne" class="absolute -top-3 -right-3 w-7 h-7 flex items-center justify-center cursor-nesw-resize">
-              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
-            </div>
-            <div data-drag-mode="sw" class="absolute -bottom-3 -left-3 w-7 h-7 flex items-center justify-center cursor-nesw-resize">
-              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
-            </div>
-            <div data-drag-mode="se" class="absolute -bottom-3 -right-3 w-7 h-7 flex items-center justify-center cursor-nwse-resize">
-              <span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span>
-            </div>
-
-            <!-- 4 Edge Midpoint Handles -->
-            <div data-drag-mode="n" class="absolute -top-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize">
-              <span class="w-5 h-1.5 rounded-full bg-white border border-slate-900 shadow"></span>
-            </div>
-            <div data-drag-mode="s" class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize">
-              <span class="w-5 h-1.5 rounded-full bg-white border border-slate-900 shadow"></span>
-            </div>
-            <div data-drag-mode="w" class="absolute top-1/2 -left-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize">
-              <span class="w-1.5 h-5 rounded-full bg-white border border-slate-900 shadow"></span>
-            </div>
-            <div data-drag-mode="e" class="absolute top-1/2 -right-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize">
-              <span class="w-1.5 h-5 rounded-full bg-white border border-slate-900 shadow"></span>
-            </div>
+            <div data-drag-mode="nw" class="absolute -top-3 -left-3 w-7 h-7 flex items-center justify-center cursor-nwse-resize"><span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span></div>
+            <div data-drag-mode="ne" class="absolute -top-3 -right-3 w-7 h-7 flex items-center justify-center cursor-nesw-resize"><span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span></div>
+            <div data-drag-mode="sw" class="absolute -bottom-3 -left-3 w-7 h-7 flex items-center justify-center cursor-nesw-resize"><span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span></div>
+            <div data-drag-mode="se" class="absolute -bottom-3 -right-3 w-7 h-7 flex items-center justify-center cursor-nwse-resize"><span class="w-3.5 h-3.5 rounded-full bg-emerald-400 border-2 border-slate-950 shadow"></span></div>
+            <div data-drag-mode="n" class="absolute -top-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize"><span class="w-5 h-1.5 rounded-full bg-white border border-slate-900 shadow"></span></div>
+            <div data-drag-mode="s" class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-8 h-5 flex items-center justify-center cursor-ns-resize"><span class="w-5 h-1.5 rounded-full bg-white border border-slate-900 shadow"></span></div>
+            <div data-drag-mode="w" class="absolute top-1/2 -left-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize"><span class="w-1.5 h-5 rounded-full bg-white border border-slate-900 shadow"></span></div>
+            <div data-drag-mode="e" class="absolute top-1/2 -right-2.5 -translate-y-1/2 w-5 h-8 flex items-center justify-center cursor-ew-resize"><span class="w-1.5 h-5 rounded-full bg-white border border-slate-900 shadow"></span></div>
           </div>
         </div>
       </div>
 
-      <!-- Modal Controls -->
       <div class="px-5 py-3.5 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div class="flex flex-wrap items-center gap-2">
           <button id="cropModalRotateBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold transition-colors cursor-pointer">
@@ -487,7 +685,6 @@
 
       <div class="relative bg-black aspect-[3/4] w-full flex items-center justify-center overflow-hidden">
         <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
-        <!-- Receipt framing guide -->
         <div class="pointer-events-none absolute inset-6 border-2 border-dashed border-white/40 rounded-xl flex items-end justify-center pb-3">
           <span class="text-[11px] font-medium text-white/80 bg-black/50 px-2.5 py-1 rounded-full">Align receipt inside frame</span>
         </div>
@@ -508,15 +705,14 @@
   <!-- ==================== SETTINGS & GOOGLE SYNC MODAL ==================== -->
   <div id="setupModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-2xl max-w-2xl w-full shadow-xl border border-slate-200 overflow-hidden my-auto max-h-[90vh] flex flex-col">
-      <!-- Modal Header -->
       <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <i data-lucide="settings-2" class="w-5 h-5"></i>
           </div>
           <div>
-            <h3 class="font-bold text-slate-900 text-base">AI OCR & Google Cloud Setup</h3>
-            <p class="text-xs text-slate-500">Configure your Gemini API key & Google Sheets/Drive sync</p>
+            <h3 class="font-bold text-slate-900 text-base">AI OCR & Multi-Device Google Sync</h3>
+            <p class="text-xs text-slate-500">Configure Gemini API key & two-way Google Sheets/Drive sync</p>
           </div>
         </div>
         <button id="closeSetupModal" type="button" class="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer">
@@ -524,9 +720,8 @@
         </button>
       </div>
 
-      <!-- Modal Body -->
       <div class="p-6 overflow-y-auto space-y-5 text-sm">
-        <!-- Gemini API Key Input (Local Browser Storage) -->
+        <!-- Gemini API Key -->
         <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
             <label for="geminiKeyInput" class="block text-xs font-bold uppercase tracking-wider text-slate-800">
@@ -546,50 +741,108 @@
           <p class="text-xs text-slate-500">Stored privately in your browser's <code class="bg-slate-200/70 px-1 rounded">localStorage</code> — never uploaded to GitHub.</p>
         </div>
 
-        <!-- Webhook URL Input -->
+        <!-- Webhook URL -->
         <div class="bg-indigo-50/60 border border-indigo-100 rounded-2xl p-4 space-y-3">
           <label for="webhookUrlInput" class="block text-xs font-bold uppercase tracking-wider text-indigo-900">
-            2. Google Apps Script Web App URL (Optional Cloud Sync)
+            2. Google Apps Script Web App URL (Multi-Device Sync)
           </label>
           <input type="url" id="webhookUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-mono">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs text-indigo-700">Leave blank to use offline/local mode.</p>
+            <p class="text-xs text-indigo-700">Connect the same URL on all phones & PCs to sync automatically.</p>
             <div class="flex items-center gap-2">
               <button id="testWebhookBtn" type="button" class="px-3.5 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold transition-colors cursor-pointer">
                 Test Google Sync
               </button>
               <button id="saveSettingsBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors cursor-pointer">
-                Save Settings
+                Save & Sync Now
               </button>
             </div>
           </div>
         </div>
 
-        <!-- 4-Step Guide -->
-        <div class="space-y-3">
-          <h4 class="font-bold text-slate-900 text-sm">How to set up Google Sheets & Drive sync in 60 seconds:</h4>
-          <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-            <li>Open a new or existing <strong>Google Sheet</strong> in your Google Drive.</li>
-            <li>In the top menu, click <strong>Extensions &rarr; Apps Script</strong>.</li>
-            <li>Delete any existing code, paste the script below, and click <strong>Save</strong>.</li>
-            <li>Click <strong>Deploy &rarr; New deployment</strong> &rarr; Select type <strong>Web app</strong> &rarr; Set <em>Execute as:</em> <strong>Me</strong> and <em>Who has access:</em> <strong>Anyone</strong> &rarr; Click <strong>Deploy</strong>, authorize permissions, and paste the resulting Web App URL above!</li>
-          </ol>
-        </div>
-
-        <!-- Copyable Apps Script Code -->
+        <!-- Copyable Two-Way Apps Script Code -->
         <div class="space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Google Apps Script (Code.gs)</span>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Updated Google Apps Script (Code.gs — Two-Way Sync + ZIP Images)</span>
             <button id="copyScriptBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
               Copy Script
             </button>
           </div>
-          <pre id="gasCodeBlock" class="bg-slate-900 text-emerald-300 p-4 rounded-xl text-[11px] sm:text-xs font-mono overflow-x-auto leading-relaxed select-all">function doPost(e) {
+          <pre id="gasCodeBlock" class="bg-slate-900 text-emerald-300 p-4 rounded-xl text-[11px] sm:text-xs font-mono overflow-x-auto leading-relaxed select-all">function doGet(e) {
+  try {
+    var params = (e && e.parameter) ? e.parameter : {};
+
+    // Fetch a Drive image as base64 for multi-device ZIP reports
+    if (params.action === 'getImage' && params.fileId) {
+      var file = DriveApp.getFileById(params.fileId);
+      var blob = file.getBlob();
+      return ContentService.createTextOutput(JSON.stringify({
+        status: 'success',
+        mimeType: blob.getContentType(),
+        base64: Utilities.base64Encode(blob.getBytes())
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Pull all receipts & registered companies for multi-device sync
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName('Receipts');
+    var receipts = [];
+    if (sheet && sheet.getLastRow() > 1) {
+      var rows = sheet.getDataRange().getValues();
+      for (var i = 1; i < rows.length; i++) {
+        var r = rows[i];
+        if (!r[3] && !r[4]) continue; // skip empty rows
+        var dateVal = r[1];
+        if (dateVal instanceof Date) {
+          dateVal = Utilities.formatDate(dateVal, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        } else {
+          dateVal = String(dateVal || '').trim();
+        }
+        receipts.push({
+          id: r[10] ? String(r[10]) : ('sheet_row_' + (i + 1)),
+          createdAt: r[0] ? new Date(r[0]).toISOString() : new Date().toISOString(),
+          date: dateVal,
+          account: String(r[2] || 'Personal'),
+          merchant: String(r[3] || ''),
+          amount: Number(r[4]) || 0,
+          currency: String(r[5] || 'MYR'),
+          category: String(r[6] || 'Other'),
+          taxDeductible: String(r[7]).toLowerCase() === 'yes' || r[7] === true,
+          notes: String(r[8] || ''),
+          driveUrl: String(r[9] || ''),
+          synced: true
+        });
+      }
+    }
+
+    var compSheet = ss.getSheetByName('Companies');
+    var companies = [];
+    if (compSheet && compSheet.getLastRow() > 0) {
+      var cRows = compSheet.getDataRange().getValues();
+      for (var j = 0; j < cRows.length; j++) {
+        if (cRows[j][0]) companies.push(String(cRows[j][0]).trim());
+      }
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'success',
+      message: 'SnapLedger connected',
+      receipts: receipts.reverse(),
+      companies: companies
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'error',
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
-    
-    // Health check / Test Connection
+
     if (data.action === 'test') {
       return ContentService.createTextOutput(JSON.stringify({
         status: 'success',
@@ -597,11 +850,69 @@
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    // Sync registered companies list
+    if (data.action === 'saveCompanies' && Array.isArray(data.companies)) {
+      var compSheet = ss.getSheetByName('Companies') || ss.insertSheet('Companies');
+      compSheet.clear();
+      if (data.companies.length > 0) {
+        var values = data.companies.map(function(c) { return [String(c)]; });
+        compSheet.getRange(1, 1, values.length, 1).setValues(values);
+      }
+      return ContentService.createTextOutput(JSON.stringify({ status: 'success' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var sheet = ss.getSheetByName('Receipts') || ss.insertSheet('Receipts');
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow(['Logged At', 'Receipt Date', 'Account / Company', 'Merchant', 'Amount', 'Currency', 'Category', 'Tax Deductible', 'Notes', 'Drive File Link', 'Record ID']);
+      sheet.getRange(1, 1, 1, 11).setFontWeight('bold');
+    }
+
+    // Update existing receipt row
+    if (data.action === 'update' && data.id) {
+      var rows = sheet.getDataRange().getValues();
+      for (var i = 1; i < rows.length; i++) {
+        var rowId = rows[i][10] ? String(rows[i][10]) : ('sheet_row_' + (i + 1));
+        if (rowId === String(data.id)) {
+          sheet.getRange(i + 1, 2, 1, 8).setValues([[
+            data.date || '',
+            data.account || 'Personal',
+            data.merchant || '',
+            Number(data.amount) || 0,
+            data.currency || 'MYR',
+            data.category || 'Other',
+            data.taxDeductible ? 'Yes' : 'No',
+            data.notes || ''
+          ]]);
+          return ContentService.createTextOutput(JSON.stringify({ status: 'success' }))
+            .setMimeType(ContentService.MimeType.JSON);
+        }
+      }
+      return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Row not found' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Delete receipt row from Sheet (keeps Drive image intact)
+    if (data.action === 'delete' && data.id) {
+      var delRows = sheet.getDataRange().getValues();
+      for (var d = delRows.length - 1; d >= 1; d--) {
+        var dId = delRows[d][10] ? String(delRows[d][10]) : ('sheet_row_' + (d + 1));
+        if (dId === String(data.id)) {
+          sheet.deleteRow(d + 1);
+          break;
+        }
+      }
+      return ContentService.createTextOutput(JSON.stringify({ status: 'success' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     // 1. Save Receipt Image to Google Drive
     var folderName = 'SnapLedger Receipts';
     var folders = DriveApp.getFoldersByName(folderName);
     var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
-    
+
     var fileUrl = '';
     if (data.imageBase64) {
       var decoded = Utilities.base64Decode(data.imageBase64);
@@ -613,14 +924,7 @@
       fileUrl = file.getUrl();
     }
 
-    // 2. Append Record to Google Sheet
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var sheet = ss.getSheetByName('Receipts') || ss.insertSheet('Receipts');
-    if (sheet.getLastRow() === 0) {
-      sheet.appendRow(['Logged At', 'Receipt Date', 'Account / Company', 'Merchant', 'Amount', 'Currency', 'Category', 'Tax Deductible', 'Notes', 'Drive File Link']);
-      sheet.getRange(1, 1, 1, 10).setFontWeight('bold');
-    }
-    
+    // 2. Append Record to Google Sheet (with Record ID in Col 11)
     sheet.appendRow([
       new Date(),
       data.date || '',
@@ -631,7 +935,8 @@
       data.category || 'Other',
       data.taxDeductible ? 'Yes' : 'No',
       data.notes || '',
-      fileUrl
+      fileUrl,
+      data.id || ('rcpt_' + Date.now())
     ]);
 
     return ContentService.createTextOutput(JSON.stringify({
@@ -660,7 +965,7 @@
           </div>
           <div>
             <h3 class="font-bold text-slate-900 text-base">Companies & Accounts</h3>
-            <p class="text-xs text-slate-500">Register entities to tick on receipts & filter for tax</p>
+            <p class="text-xs text-slate-500">Synced across devices when Google Cloud is connected</p>
           </div>
         </div>
         <button id="closeAccountsModal" type="button" class="p-2 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer">
@@ -669,7 +974,6 @@
       </div>
 
       <div class="p-5 space-y-4 overflow-y-auto">
-        <!-- Register New Form -->
         <form id="addAccountForm" class="flex gap-2">
           <input type="text" id="newAccountNameInput" required maxlength="45" placeholder="e.g., ABC Sdn Bhd, Personal, Client X" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm">
           <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition-colors shrink-0 cursor-pointer">
@@ -677,12 +981,9 @@
           </button>
         </form>
 
-        <!-- Registered Accounts List -->
         <div class="space-y-2">
           <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Registered Entities</p>
-          <div id="manageAccountsList" class="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden">
-            <!-- Populated via JS -->
-          </div>
+          <div id="manageAccountsList" class="divide-y divide-slate-100 border border-slate-200/80 rounded-xl overflow-hidden"></div>
         </div>
       </div>
     </div>
@@ -722,7 +1023,7 @@
         </div>
         <div>
           <h3 class="font-bold text-slate-900 text-base">Delete Receipt?</h3>
-          <p class="text-xs text-slate-500 mt-0.5">This removes the record from this app (files already in Google Drive/Sheets remain untouched).</p>
+          <p class="text-xs text-slate-500 mt-0.5">Removes this record from the app and Google Sheet (original Drive image file remains safe).</p>
         </div>
       </div>
       <div class="flex items-center justify-end gap-2 pt-2">
@@ -738,13 +1039,13 @@
   <!-- ==================== APPLICATION SCRIPT ==================== -->
   <script>
     // =========================================================================
-    // STATE & CONFIGURATION (Storage keys kept identical to preserve all data)
+    // STATE & CONFIGURATION (Identical storage keys to preserve existing data)
     // =========================================================================
     const STORAGE_KEY_RECEIPTS = 'snapledger_receipts_v1';
     const STORAGE_KEY_WEBHOOK = 'snapledger_gas_webhook_v1';
     const STORAGE_KEY_ACCOUNTS = 'snapledger_accounts_v1';
     const STORAGE_KEY_GEMINI_KEY = 'snapledger_gemini_key_v1';
-    const DEFAULT_GEMINI_API_KEY = ""; // Leave blank for GitHub; configure in Settings modal
+    const DEFAULT_GEMINI_API_KEY = "";
 
     let receipts = [];
     let accounts = [];
@@ -752,17 +1053,23 @@
     let webhookUrl = '';
     let geminiApiKey = '';
 
-    // Fast hardware-accelerated crop & grayscale state
-    let originalImageDataUrl = null;
-    let autoDetectedBox = null; // Normalized { ymin, xmin, ymax, xmax } in 0..1000
-    let activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 }; // 0..1000
-    let draftCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
-    let isGrayscale = true; // Fast CSS filter + canvas grayscale export
-    let cropModeLabel = 'Full'; // 'Full' or 'Cropped'
+    // Display scope & collapsible ledger state
+    let displayScope = 'monthly'; // 'monthly' or 'all'
+    let displayMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
+    let isLedgerOpen = false; // Hidden by default as requested
+    let reportPeriodMode = 'monthly'; // 'monthly', 'annual', 'all'
 
-    let currentImageBase64 = null; // Raw base64 string (without data URL prefix)
+    // Fast crop & grayscale state
+    let originalImageDataUrl = null;
+    let autoDetectedBox = null;
+    let activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+    let draftCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
+    let isGrayscale = true;
+    let cropModeLabel = 'Full';
+
+    let currentImageBase64 = null;
     let currentImageMime = 'image/jpeg';
-    let currentImageDataUrl = null; // Full data:image/... URL for preview & storage
+    let currentImageDataUrl = null;
     let pendingDeleteId = null;
 
     let activeCameraStream = null;
@@ -773,16 +1080,36 @@
     // DOM ELEMENTS
     // =========================================================================
     const el = {
+      syncCloudBtn: document.getElementById('syncCloudBtn'),
+      syncCloudIcon: document.getElementById('syncCloudIcon'),
       openAccountsBtn: document.getElementById('openAccountsBtn'),
+      openReportModalBtn: document.getElementById('openReportModalBtn'),
       openSetupBtn: document.getElementById('openSetupBtn'),
       syncStatusDot: document.getElementById('syncStatusDot'),
       syncStatusText: document.getElementById('syncStatusText'),
-      exportCsvBtn: document.getElementById('exportCsvBtn'),
+
+      scopeMonthlyBtn: document.getElementById('scopeMonthlyBtn'),
+      scopeAllBtn: document.getElementById('scopeAllBtn'),
+      displayMonthPicker: document.getElementById('displayMonthPicker'),
+      lastSyncedLabel: document.getElementById('lastSyncedLabel'),
+      kpiRefreshSyncBtn: document.getElementById('kpiRefreshSyncBtn'),
+
+      statTotalLabel: document.getElementById('statTotalLabel'),
       statTotalAmount: document.getElementById('statTotalAmount'),
-      statMonthAmount: document.getElementById('statMonthAmount'),
+      statSubAmount: document.getElementById('statSubAmount'),
+      statCountLabel: document.getElementById('statCountLabel'),
       statTotalCount: document.getElementById('statTotalCount'),
+      statTaxSub: document.getElementById('statTaxSub'),
       statSyncedCount: document.getElementById('statSyncedCount'),
       statSyncHint: document.getElementById('statSyncHint'),
+
+      drawerSummarySubtitle: document.getElementById('drawerSummarySubtitle'),
+      quickReportBtn: document.getElementById('quickReportBtn'),
+      toggleReceiptsBtn: document.getElementById('toggleReceiptsBtn'),
+      toggleReceiptsIcon: document.getElementById('toggleReceiptsIcon'),
+      toggleReceiptsLabel: document.getElementById('toggleReceiptsLabel'),
+      receiptsPanel: document.getElementById('receiptsPanel'),
+      ledgerScopeBadge: document.getElementById('ledgerScopeBadge'),
 
       demoReceiptBtn: document.getElementById('demoReceiptBtn'),
       fileUploadInput: document.getElementById('fileUploadInput'),
@@ -842,6 +1169,41 @@
       exportFilteredBtn: document.getElementById('exportFilteredBtn'),
       receiptList: document.getElementById('receiptList'),
 
+      reportModal: document.getElementById('reportModal'),
+      closeReportModal: document.getElementById('closeReportModal'),
+      reportMonthWrap: document.getElementById('reportMonthWrap'),
+      reportMonthInput: document.getElementById('reportMonthInput'),
+      reportYearWrap: document.getElementById('reportYearWrap'),
+      reportYearInput: document.getElementById('reportYearInput'),
+      reportAccountSelect: document.getElementById('reportAccountSelect'),
+      reportCategorySelect: document.getElementById('reportCategorySelect'),
+      reportTaxOnlyInput: document.getElementById('reportTaxOnlyInput'),
+      reportPreviewCount: document.getElementById('reportPreviewCount'),
+      reportPreviewImages: document.getElementById('reportPreviewImages'),
+      reportPreviewTotal: document.getElementById('reportPreviewTotal'),
+      zipProgressWrap: document.getElementById('zipProgressWrap'),
+      zipProgressText: document.getElementById('zipProgressText'),
+      zipProgressPct: document.getElementById('zipProgressPct'),
+      zipProgressBar: document.getElementById('zipProgressBar'),
+      downloadZipReportBtn: document.getElementById('downloadZipReportBtn'),
+      printPdfReportBtn: document.getElementById('printPdfReportBtn'),
+      downloadCsvOnlyBtn: document.getElementById('downloadCsvOnlyBtn'),
+
+      editModal: document.getElementById('editModal'),
+      closeEditModal: document.getElementById('closeEditModal'),
+      cancelEditBtn: document.getElementById('cancelEditBtn'),
+      editReceiptForm: document.getElementById('editReceiptForm'),
+      editIdInput: document.getElementById('editIdInput'),
+      editMerchantInput: document.getElementById('editMerchantInput'),
+      editDateInput: document.getElementById('editDateInput'),
+      editCurrencyInput: document.getElementById('editCurrencyInput'),
+      editAmountInput: document.getElementById('editAmountInput'),
+      editAccountInput: document.getElementById('editAccountInput'),
+      editCategoryInput: document.getElementById('editCategoryInput'),
+      editNotesInput: document.getElementById('editNotesInput'),
+      editTaxInput: document.getElementById('editTaxInput'),
+      saveEditBtn: document.getElementById('saveEditBtn'),
+
       accountsModal: document.getElementById('accountsModal'),
       closeAccountsModal: document.getElementById('closeAccountsModal'),
       addAccountForm: document.getElementById('addAccountForm'),
@@ -879,10 +1241,18 @@
       lucide.createIcons();
       loadFromStorage();
       setDefaultDate();
+      el.displayMonthPicker.value = displayMonth;
+      el.reportMonthInput.value = displayMonth;
+      updateScopeUI();
       renderAccountUI();
       updateConnectionUI();
       renderReceipts();
       bindEvents();
+
+      // Automatically pull latest records from Google Sheets on startup if connected
+      if (webhookUrl) {
+        pullFromGoogleSheets(true);
+      }
     }
 
     function setDefaultDate() {
@@ -934,15 +1304,33 @@
           try {
             localStorage.setItem(STORAGE_KEY_RECEIPTS, JSON.stringify(receipts));
           } catch (_) {
-            showToast('Local storage full. Consider syncing to Google Drive.', 'warning');
+            showToast('Local storage full. Cloud sync keeps all receipts safe.', 'warning');
           }
         }
       }
     }
 
     // =========================================================================
-    // TOAST NOTIFICATIONS
+    // HELPERS
     // =========================================================================
+    function extractDriveFileId(url) {
+      if (!url) return '';
+      const m1 = url.match(/\/d\/([a-zA-Z0-9_-]{15,})/);
+      if (m1) return m1[1];
+      const m2 = url.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+      if (m2) return m2[1];
+      return '';
+    }
+
+    function getDriveThumbUrl(driveUrl) {
+      const id = extractDriveFileId(driveUrl);
+      return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w800` : '';
+    }
+
+    function getReceiptPreviewSrc(r) {
+      return r.thumbnail || getDriveThumbUrl(r.driveUrl) || '';
+    }
+
     function showToast(message, type = 'info') {
       const colors = {
         success: 'bg-emerald-600 text-white',
@@ -963,10 +1351,7 @@
       el.toastContainer.appendChild(toast);
       lucide.createIcons({ nodes: [toast] });
 
-      requestAnimationFrame(() => {
-        toast.classList.remove('translate-y-2', 'opacity-0');
-      });
-
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
       setTimeout(() => {
         toast.classList.add('translate-y-2', 'opacity-0');
         setTimeout(() => toast.remove(), 300);
@@ -983,6 +1368,368 @@
     }
 
     // =========================================================================
+    // MULTI-DEVICE CLOUD PULL (TWO-WAY SYNC)
+    // =========================================================================
+    async function pullFromGoogleSheets(silent = false) {
+      if (!webhookUrl) return;
+      el.syncCloudBtn.disabled = true;
+      el.kpiRefreshSyncBtn.disabled = true;
+      if (el.syncCloudIcon) el.syncCloudIcon.classList.add('animate-spin');
+      el.lastSyncedLabel.textContent = 'Syncing...';
+
+      try {
+        const res = await fetch(webhookUrl, { method: 'GET', redirect: 'follow' });
+        const data = await res.json();
+
+        if (data.status === 'success' && Array.isArray(data.receipts)) {
+          // Preserve local thumbnails if we already have them on this device
+          const localThumbById = new Map();
+          const localThumbByDrive = new Map();
+          receipts.forEach(r => {
+            if (r.thumbnail && r.id) localThumbById.set(r.id, r.thumbnail);
+            if (r.thumbnail && r.driveUrl) localThumbByDrive.set(r.driveUrl, r.thumbnail);
+          });
+
+          const cloudReceipts = data.receipts.map(cr => ({
+            ...cr,
+            thumbnail: localThumbById.get(cr.id) || localThumbByDrive.get(cr.driveUrl) || null,
+            synced: true
+          }));
+
+          // Keep any local unsynced receipts so offline captures are never lost
+          const cloudIds = new Set(cloudReceipts.map(r => r.id));
+          const unsyncedLocal = receipts.filter(r => !r.synced && !cloudIds.has(r.id));
+
+          receipts = [...unsyncedLocal, ...cloudReceipts];
+
+          // Merge registered companies from cloud + receipts
+          const mergedAccounts = new Set(accounts);
+          if (Array.isArray(data.companies)) {
+            data.companies.forEach(c => { if (c) mergedAccounts.add(c); });
+          }
+          receipts.forEach(r => { if (r.account) mergedAccounts.add(r.account); });
+          accounts = Array.from(mergedAccounts);
+          if (!accounts.includes(selectedAccount)) selectedAccount = accounts[0] || 'Personal';
+
+          persistReceipts();
+          persistAccounts();
+          renderAccountUI();
+          renderReceipts();
+
+          const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          el.lastSyncedLabel.textContent = `Synced ${nowTime}`;
+          if (!silent) showToast(`Synced ${cloudReceipts.length} receipts across devices!`, 'success');
+        } else if (data.status === 'ok') {
+          el.lastSyncedLabel.textContent = 'Update Code.gs for sync';
+          if (!silent) showToast('Update & redeploy Code.gs in Setup to enable multi-device sync.', 'warning');
+        } else {
+          throw new Error(data.message || 'Could not pull from Google Sheets');
+        }
+      } catch (err) {
+        console.error('Cloud Pull Error:', err);
+        el.lastSyncedLabel.textContent = 'Sync error';
+        if (!silent) showToast('Sync failed. Make sure you deployed the updated Code.gs.', 'error');
+      } finally {
+        el.syncCloudBtn.disabled = false;
+        el.kpiRefreshSyncBtn.disabled = false;
+        if (el.syncCloudIcon) el.syncCloudIcon.classList.remove('animate-spin');
+      }
+    }
+
+    async function pushCompaniesToGoogle() {
+      if (!webhookUrl) return;
+      try {
+        await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'saveCompanies', companies })
+        });
+      } catch (err) {
+        console.warn('Could not sync companies list:', err);
+      }
+    }
+
+    // =========================================================================
+    // DISPLAY SCOPE (MONTHLY VS ALL RECORDS) & COLLAPSIBLE DRAWER
+    // =========================================================================
+    function updateScopeUI() {
+      if (displayScope === 'monthly') {
+        el.scopeMonthlyBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white text-indigo-700 shadow-xs';
+        el.scopeAllBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+        el.displayMonthPicker.classList.remove('hidden');
+        el.ledgerScopeBadge.textContent = `Month: ${displayMonth}`;
+      } else {
+        el.scopeAllBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white text-indigo-700 shadow-xs';
+        el.scopeMonthlyBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+        el.displayMonthPicker.classList.add('hidden');
+        el.ledgerScopeBadge.textContent = 'Showing All Records';
+      }
+    }
+
+    function getScopedReceipts() {
+      if (displayScope === 'monthly' && displayMonth) {
+        return receipts.filter(r => (r.date || '').startsWith(displayMonth));
+      }
+      return receipts;
+    }
+
+    function toggleReceiptsDrawer() {
+      isLedgerOpen = !isLedgerOpen;
+      if (isLedgerOpen) {
+        el.receiptsPanel.classList.remove('hidden');
+        el.receiptsPanel.classList.add('flex');
+        el.toggleReceiptsLabel.textContent = 'Hide Receipts';
+        el.toggleReceiptsIcon.setAttribute('data-lucide', 'eye-off');
+        el.drawerSummarySubtitle.textContent = 'Viewing uploaded receipts — click Edit or Trash to manage';
+      } else {
+        el.receiptsPanel.classList.add('hidden');
+        el.receiptsPanel.classList.remove('flex');
+        const count = getScopedReceipts().length;
+        el.toggleReceiptsLabel.textContent = `View Receipts (${count})`;
+        el.toggleReceiptsIcon.setAttribute('data-lucide', 'eye');
+        el.drawerSummarySubtitle.textContent = 'Hidden to keep workspace clean — click to view or edit';
+      }
+      lucide.createIcons({ nodes: [el.toggleReceiptsBtn] });
+    }
+
+    // =========================================================================
+    // FLEXIBLE REPORT BUILDER & ZIP + PDF + CSV EXPORTS
+    // =========================================================================
+    function openReportModal() {
+      // Populate accounts dropdown
+      const allAcc = Array.from(new Set([...accounts, ...receipts.map(r => r.account).filter(Boolean)]));
+      el.reportAccountSelect.innerHTML = `<option value="ALL">All Companies</option>` +
+        allAcc.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
+
+      // Populate years dropdown
+      const years = new Set([String(new Date().getFullYear())]);
+      receipts.forEach(r => { if (r.date && r.date.length >= 4) years.add(r.date.slice(0, 4)); });
+      const sortedYears = Array.from(years).sort().reverse();
+      el.reportYearInput.innerHTML = sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+
+      el.reportMonthInput.value = displayMonth || new Date().toISOString().slice(0, 7);
+      el.zipProgressWrap.classList.add('hidden');
+      updateReportPreview();
+      el.reportModal.classList.remove('hidden');
+    }
+
+    function getReportSelection() {
+      const acc = el.reportAccountSelect.value;
+      const cat = el.reportCategorySelect.value;
+      const taxOnly = el.reportTaxOnlyInput.checked;
+      const monthVal = el.reportMonthInput.value;
+      const yearVal = el.reportYearInput.value;
+
+      return receipts.filter(r => {
+        const rDate = r.date || '';
+        if (reportPeriodMode === 'monthly' && monthVal && !rDate.startsWith(monthVal)) return false;
+        if (reportPeriodMode === 'annual' && yearVal && !rDate.startsWith(yearVal)) return false;
+        if (acc !== 'ALL' && (r.account || 'Personal') !== acc) return false;
+        if (cat !== 'ALL' && (r.category || 'Other') !== cat) return false;
+        if (taxOnly && !r.taxDeductible) return false;
+        return true;
+      });
+    }
+
+    function getReportSlug() {
+      const parts = ['SnapLedger'];
+      if (reportPeriodMode === 'monthly') parts.push(el.reportMonthInput.value || 'Month');
+      else if (reportPeriodMode === 'annual') parts.push(el.reportYearInput.value || 'Year');
+      else parts.push('AllTime');
+
+      if (el.reportAccountSelect.value !== 'ALL') {
+        parts.push(el.reportAccountSelect.value.replace(/[^a-zA-Z0-9_-]/g, '_'));
+      }
+      if (el.reportCategorySelect.value !== 'ALL') {
+        parts.push(el.reportCategorySelect.value.replace(/[^a-zA-Z0-9_-]/g, '_'));
+      }
+      if (el.reportTaxOnlyInput.checked) parts.push('TaxOnly');
+      return parts.join('_');
+    }
+
+    function updateReportPreview() {
+      const list = getReportSelection();
+      const total = list.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const curr = list[0]?.currency || 'MYR';
+      const imgCount = list.filter(r => r.thumbnail || extractDriveFileId(r.driveUrl)).length;
+
+      el.reportPreviewCount.textContent = `${list.length} receipt${list.length === 1 ? '' : 's'}`;
+      el.reportPreviewImages.textContent = `${imgCount} receipt photo${imgCount === 1 ? '' : 's'} ready to bundle`;
+      el.reportPreviewTotal.textContent = `${curr} ${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      el.downloadZipReportBtn.disabled = list.length === 0;
+    }
+
+    function buildCsvContent(list) {
+      const headers = ['Date', 'Account / Company', 'Merchant', 'Amount', 'Currency', 'Category', 'Tax Deductible', 'Notes', 'Synced', 'Drive Link'];
+      const rows = list.map(r => [
+        r.date,
+        `"${(r.account || 'Personal').replace(/"/g, '""')}"`,
+        `"${(r.merchant || '').replace(/"/g, '""')}"`,
+        Number(r.amount).toFixed(2),
+        r.currency || 'MYR',
+        `"${(r.category || '').replace(/"/g, '""')}"`,
+        r.taxDeductible ? 'Yes' : 'No',
+        `"${(r.notes || '').replace(/"/g, '""')}"`,
+        r.synced ? 'Yes' : 'No',
+        r.driveUrl || ''
+      ].join(','));
+      return [headers.join(','), ...rows].join('\n');
+    }
+
+    async function downloadZipBundle() {
+      const list = getReportSelection();
+      if (list.length === 0) {
+        showToast('No receipts match this report filter.', 'warning');
+        return;
+      }
+      if (typeof JSZip === 'undefined') {
+        showToast('ZIP library failed to load. Check internet connection.', 'error');
+        return;
+      }
+
+      const btn = el.downloadZipReportBtn;
+      btn.disabled = true;
+      el.zipProgressWrap.classList.remove('hidden');
+      el.zipProgressBar.style.width = '5%';
+      el.zipProgressPct.textContent = '5%';
+      el.zipProgressText.textContent = 'Creating CSV summary...';
+
+      try {
+        const zip = new JSZip();
+        const slug = getReportSlug();
+        zip.file(`${slug}_Report.csv`, buildCsvContent(list));
+
+        const imgFolder = zip.folder('receipts');
+        let bundledCount = 0;
+
+        for (let i = 0; i < list.length; i++) {
+          const r = list[i];
+          const pct = Math.round(10 + ((i + 1) / list.length) * 80);
+          el.zipProgressBar.style.width = `${pct}%`;
+          el.zipProgressPct.textContent = `${pct}%`;
+          el.zipProgressText.textContent = `Fetching photo ${i + 1} of ${list.length}...`;
+
+          const safeAcc = (r.account || 'General').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 20);
+          const safeMerch = (r.merchant || 'Receipt').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 25);
+          const filename = `${String(i + 1).padStart(3, '0')}_${r.date || 'NoDate'}_${safeAcc}_${safeMerch}.jpg`;
+
+          let base64Data = null;
+          if (r.thumbnail && r.thumbnail.includes(',')) {
+            base64Data = r.thumbnail.split(',')[1];
+          } else if (webhookUrl && extractDriveFileId(r.driveUrl)) {
+            try {
+              const fileId = extractDriveFileId(r.driveUrl);
+              const res = await fetch(`${webhookUrl}?action=getImage&fileId=${encodeURIComponent(fileId)}`, { redirect: 'follow' });
+              const imgJson = await res.json();
+              if (imgJson.status === 'success' && imgJson.base64) {
+                base64Data = imgJson.base64;
+              }
+            } catch (e) {
+              console.warn('Could not fetch Drive image for ZIP:', e);
+            }
+          }
+
+          if (base64Data) {
+            imgFolder.file(filename, base64Data, { base64: true });
+            bundledCount++;
+          }
+        }
+
+        el.zipProgressText.textContent = 'Compressing ZIP archive...';
+        el.zipProgressBar.style.width = '95%';
+        el.zipProgressPct.textContent = '95%';
+
+        const content = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(content);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${slug}.zip`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        el.zipProgressBar.style.width = '100%';
+        el.zipProgressPct.textContent = '100%';
+        showToast(`Downloaded ZIP with CSV + ${bundledCount} receipt photo${bundledCount === 1 ? '' : 's'}!`, 'success');
+      } catch (err) {
+        console.error('ZIP Error:', err);
+        showToast('Failed to build ZIP bundle.', 'error');
+      } finally {
+        btn.disabled = false;
+        setTimeout(() => el.zipProgressWrap.classList.add('hidden'), 1200);
+      }
+    }
+
+    function printPdfReport() {
+      const list = getReportSelection();
+      if (list.length === 0) {
+        showToast('No receipts match this report filter.', 'warning');
+        return;
+      }
+      const total = list.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const taxTotal = list.filter(r => r.taxDeductible).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+      const curr = list[0]?.currency || 'MYR';
+      const title = getReportSlug().replace(/_/g, ' ');
+
+      const rowsHtml = list.map((r, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${escapeHtml(r.date)}</td>
+          <td>${escapeHtml(r.account || 'Personal')}</td>
+          <td>${escapeHtml(r.merchant)}</td>
+          <td>${escapeHtml(r.category)}</td>
+          <td>${r.taxDeductible ? 'Yes' : 'No'}</td>
+          <td style="text-align:right;font-weight:600;">${escapeHtml(r.currency || 'MYR')} ${Number(r.amount).toFixed(2)}</td>
+        </tr>
+      `).join('');
+
+      const photosHtml = list.map((r, idx) => {
+        const src = getReceiptPreviewSrc(r);
+        if (!src) return '';
+        return `
+          <div class="photo-card">
+            <img src="${src}" alt="Receipt ${idx + 1}" />
+            <div class="photo-meta"><strong>#${idx + 1} ${escapeHtml(r.merchant)}</strong><br>${escapeHtml(r.date)} &bull; ${escapeHtml(r.currency)} ${Number(r.amount).toFixed(2)}</div>
+          </div>`;
+      }).join('');
+
+      const win = window.open('', '_blank');
+      if (!win) {
+        showToast('Please allow pop-ups to print/save PDF.', 'warning');
+        return;
+      }
+      win.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(title)}</title>
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif; color: #0f172a; padding: 24px; }
+          h1 { margin: 0 0 4px; font-size: 20px; }
+          .sub { color: #64748b; font-size: 12px; margin-bottom: 18px; }
+          .summary { display: flex; gap: 16px; margin-bottom: 18px; }
+          .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; flex: 1; }
+          .box small { color: #64748b; font-size: 11px; text-transform: uppercase; display: block; }
+          .box strong { font-size: 16px; }
+          table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 24px; }
+          th, td { border: 1px solid #e2e8f0; padding: 7px 8px; text-align: left; }
+          th { background: #f1f5f9; }
+          .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; page-break-before: always; }
+          .photo-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; break-inside: avoid; text-align: center; }
+          .photo-card img { max-width: 100%; max-height: 240px; object-fit: contain; }
+          .photo-meta { font-size: 11px; margin-top: 6px; color: #334155; }
+        </style></head><body>
+        <h1>${escapeHtml(title)}</h1>
+        <div class="sub">Generated on ${new Date().toLocaleDateString()} &bull; ${list.length} receipts</div>
+        <div class="summary">
+          <div class="box"><small>Total Expenses</small><strong>${curr} ${total.toFixed(2)}</strong></div>
+          <div class="box"><small>Tax Deductible</small><strong>${curr} ${taxTotal.toFixed(2)}</strong></div>
+          <div class="box"><small>Receipt Count</small><strong>${list.length}</strong></div>
+        </div>
+        <table><thead><tr><th>#</th><th>Date</th><th>Company</th><th>Merchant</th><th>Category</th><th>Tax</th><th style="text-align:right">Amount</th></tr></thead>
+        <tbody>${rowsHtml}</tbody></table>
+        ${photosHtml ? `<h2>Attached Receipt Images</h2><div class="photos">${photosHtml}</div>` : ''}
+        <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 500); };<\/script>
+      </body></html>`);
+      win.document.close();
+    }
+
+    // =========================================================================
     // LIVE CAMERA, ROTATION & FAST HARDWARE-ACCELERATED CROP/GRAYSCALE
     // =========================================================================
     async function openLiveCamera() {
@@ -993,17 +1740,12 @@
       try {
         stopLiveCamera();
         activeCameraStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: currentFacingMode },
-            width: { ideal: 1600 },
-            height: { ideal: 1200 }
-          },
+          video: { facingMode: { ideal: currentFacingMode }, width: { ideal: 1600 }, height: { ideal: 1200 } },
           audio: false
         });
         el.cameraVideo.srcObject = activeCameraStream;
         el.cameraModal.classList.remove('hidden');
       } catch (err) {
-        console.warn('Live camera unavailable, falling back to file input:', err);
         el.cameraCaptureInput.click();
       }
     }
@@ -1048,7 +1790,6 @@
         showToast('Please select a valid image file.', 'error');
         return;
       }
-
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
@@ -1063,14 +1804,12 @@
             width = Math.round((width * MAX_DIM) / height);
             height = MAX_DIM;
           }
-
           const canvas = document.createElement('canvas');
           canvas.width = width;
           canvas.height = height;
           canvas.getContext('2d').drawImage(img, 0, 0, width, height);
 
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
-          initializeNewImage(compressedDataUrl);
+          initializeNewImage(canvas.toDataURL('image/jpeg', 0.85));
           runGeminiOCR();
         };
         img.onerror = () => showToast('Could not read the selected image.', 'error');
@@ -1087,17 +1826,14 @@
       await renderProcessedOutput();
     }
 
-    // Rotate the base image 90 degrees clockwise
     function rotateImage90(reopenCropEditor = false) {
       if (!originalImageDataUrl) return;
-
       const img = new Image();
       img.onload = async () => {
         const canvas = document.createElement('canvas');
         canvas.width = img.height;
         canvas.height = img.width;
         const ctx = canvas.getContext('2d');
-
         ctx.translate(canvas.width / 2, canvas.height / 2);
         ctx.rotate((90 * Math.PI) / 180);
         ctx.drawImage(img, -img.width / 2, -img.height / 2);
@@ -1106,7 +1842,6 @@
         autoDetectedBox = null;
         activeCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
         cropModeLabel = 'Full';
-
         await renderProcessedOutput();
 
         if (reopenCropEditor && !el.manualCropModal.classList.contains('hidden')) {
@@ -1119,10 +1854,8 @@
       img.src = originalImageDataUrl;
     }
 
-    // Fast GPU-accelerated crop + grayscale filter via ctx.filter
     function renderProcessedOutput() {
       if (!originalImageDataUrl) return Promise.resolve();
-
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
@@ -1133,8 +1866,7 @@
           const sh = Math.max(40, Math.min(img.height - sy, Math.round(((ymax - ymin) / 1000) * img.height)));
 
           const MAX_OUT_DIM = 1300;
-          let dw = sw;
-          let dh = sh;
+          let dw = sw, dh = sh;
           if (dw > dh && dw > MAX_OUT_DIM) {
             dh = Math.round((dh * MAX_OUT_DIM) / dw);
             dw = MAX_OUT_DIM;
@@ -1147,16 +1879,11 @@
           canvas.width = dw;
           canvas.height = dh;
           const ctx = canvas.getContext('2d');
-
-          if (isGrayscale && 'filter' in ctx) {
-            ctx.filter = 'grayscale(100%) contrast(115%)';
-          }
+          if (isGrayscale && 'filter' in ctx) ctx.filter = 'grayscale(100%) contrast(115%)';
           ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
           ctx.filter = 'none';
 
-          const quality = isGrayscale ? 0.78 : 0.82;
-          const finalDataUrl = canvas.toDataURL('image/jpeg', quality);
-
+          const finalDataUrl = canvas.toDataURL('image/jpeg', isGrayscale ? 0.78 : 0.82);
           currentImageDataUrl = finalDataUrl;
           currentImageMime = 'image/jpeg';
           currentImageBase64 = finalDataUrl.split(',')[1];
@@ -1168,7 +1895,6 @@
           el.grayscaleBtnLabel.textContent = isGrayscale ? 'B&W: On' : 'Color';
           el.cropStatusText.textContent = `${cropModeLabel} • ${isGrayscale ? 'Grayscale' : 'Color'} (${finalKb} KB)`;
           el.cropStatusBadge.classList.remove('hidden');
-
           resolve();
         };
         img.onerror = () => resolve();
@@ -1199,18 +1925,14 @@
     }
 
     // =========================================================================
-    // INTERACTIVE CROP EDITOR (AUTO-DETECT + DRAG HANDLES + OK TO APPLY)
+    // INTERACTIVE CROP EDITOR
     // =========================================================================
     function openManualCropModal() {
       if (!originalImageDataUrl) return;
       const isCurrentFull = activeCropBox.xmin <= 5 && activeCropBox.ymin <= 5 && activeCropBox.xmax >= 995 && activeCropBox.ymax >= 995;
-      if (!isCurrentFull) {
-        draftCropBox = { ...activeCropBox };
-      } else if (autoDetectedBox) {
-        draftCropBox = { ...autoDetectedBox };
-      } else {
-        draftCropBox = { ymin: 50, xmin: 50, ymax: 950, xmax: 950 };
-      }
+      if (!isCurrentFull) draftCropBox = { ...activeCropBox };
+      else if (autoDetectedBox) draftCropBox = { ...autoDetectedBox };
+      else draftCropBox = { ymin: 50, xmin: 50, ymax: 950, xmax: 950 };
       el.cropStageImg.src = originalImageDataUrl;
       el.manualCropModal.classList.remove('hidden');
       updateCropBoxUI();
@@ -1233,11 +1955,9 @@
       const target = e.target.closest('[data-drag-mode]');
       if (!target) return;
       e.preventDefault();
-
       const point = e.touches ? e.touches[0] : e;
       const stageRect = el.cropStage.getBoundingClientRect();
       if (!stageRect.width || !stageRect.height) return;
-
       dragState = {
         mode: target.getAttribute('data-drag-mode'),
         startX: point.clientX,
@@ -1251,19 +1971,15 @@
     function onCropDragMove(e) {
       if (!dragState) return;
       e.preventDefault();
-
       const point = e.touches ? e.touches[0] : e;
       const dxNorm = ((point.clientX - dragState.startX) / dragState.stageWidth) * 1000;
       const dyNorm = ((point.clientY - dragState.startY) / dragState.stageHeight) * 1000;
       const init = dragState.initialBox;
       const MIN_SIZE = 60;
-
       let { ymin, xmin, ymax, xmax } = init;
       const mode = dragState.mode;
-
       if (mode === 'move') {
-        const w = init.xmax - init.xmin;
-        const h = init.ymax - init.ymin;
+        const w = init.xmax - init.xmin, h = init.ymax - init.ymin;
         xmin = Math.max(0, Math.min(1000 - w, init.xmin + dxNorm));
         ymin = Math.max(0, Math.min(1000 - h, init.ymin + dyNorm));
         xmax = xmin + w;
@@ -1274,14 +1990,11 @@
         if (mode.includes('n')) ymin = Math.max(0, Math.min(init.ymax - MIN_SIZE, init.ymin + dyNorm));
         if (mode.includes('s')) ymax = Math.min(1000, Math.max(init.ymin + MIN_SIZE, init.ymax + dyNorm));
       }
-
       draftCropBox = { ymin, xmin, ymax, xmax };
       updateCropBoxUI();
     }
 
-    function endCropDrag() {
-      dragState = null;
-    }
+    function endCropDrag() { dragState = null; }
 
     async function applyManualCrop() {
       activeCropBox = { ...draftCropBox };
@@ -1297,7 +2010,6 @@
       canvas.width = 520;
       canvas.height = 720;
       const ctx = canvas.getContext('2d');
-
       ctx.fillStyle = '#fdfcf7';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -1317,7 +2029,8 @@
       ctx.textAlign = 'left';
       ctx.fillStyle = '#1e293b';
       ctx.font = '16px monospace';
-      ctx.fillText('DATE: 18/11/2026 TIME: 13:45', 45, 210);
+      const todayDMY = new Date().toLocaleDateString('en-GB');
+      ctx.fillText(`DATE: ${todayDMY} TIME: 13:45`, 45, 210);
       ctx.fillText('RECEIPT #: KR-2026-0894', 45, 236);
       ctx.fillStyle = '#94a3b8';
       ctx.fillText('----------------------------------------', 45, 265);
@@ -1331,57 +2044,35 @@
       let y = 305;
       ctx.fillStyle = '#0f172a';
       items.forEach(([name, price]) => {
-        ctx.textAlign = 'left';
-        ctx.fillText(name, 45, y);
-        ctx.textAlign = 'right';
-        ctx.fillText(price, 475, y);
+        ctx.textAlign = 'left'; ctx.fillText(name, 45, y);
+        ctx.textAlign = 'right'; ctx.fillText(price, 475, y);
         y += 34;
       });
 
       ctx.textAlign = 'left';
       ctx.fillStyle = '#94a3b8';
       ctx.fillText('----------------------------------------', 45, y + 10);
-
       y += 45;
       ctx.fillStyle = '#334155';
-      ctx.fillText('Subtotal', 45, y);
-      ctx.textAlign = 'right';
-      ctx.fillText('46.40', 475, y);
-
+      ctx.fillText('Subtotal', 45, y); ctx.textAlign = 'right'; ctx.fillText('46.40', 475, y);
       y += 30;
-      ctx.textAlign = 'left';
-      ctx.fillText('SST (6%)', 45, y);
-      ctx.textAlign = 'right';
-      ctx.fillText('2.78', 475, y);
-
+      ctx.textAlign = 'left'; ctx.fillText('SST (6%)', 45, y); ctx.textAlign = 'right'; ctx.fillText('2.78', 475, y);
       y += 45;
       ctx.font = 'bold 24px monospace';
       ctx.fillStyle = '#0f172a';
-      ctx.textAlign = 'left';
-      ctx.fillText('TOTAL (MYR)', 45, y);
-      ctx.textAlign = 'right';
-      ctx.fillText('49.18', 475, y);
+      ctx.textAlign = 'left'; ctx.fillText('TOTAL (MYR)', 45, y);
+      ctx.textAlign = 'right'; ctx.fillText('49.18', 475, y);
 
-      y += 65;
-      ctx.font = '15px monospace';
-      ctx.fillStyle = '#64748b';
-      ctx.textAlign = 'center';
-      ctx.fillText('PAID VIA VISA **** 4821', 260, y);
-      ctx.fillText('Thank you for visiting us!', 260, y + 28);
-
-      const sampleDataUrl = canvas.toDataURL('image/jpeg', 0.9);
-      initializeNewImage(sampleDataUrl).then(() => runGeminiOCR());
+      initializeNewImage(canvas.toDataURL('image/jpeg', 0.9)).then(() => runGeminiOCR());
     }
 
     // =========================================================================
-    // GEMINI AI OCR, AUTO-DETECT BOUNDING BOX & DATE NORMALIZATION
+    // GEMINI AI OCR
     // =========================================================================
     function normalizeReceiptDate(rawDate) {
       if (!rawDate) return '';
       const cleaned = String(rawDate).trim().split(/[T\s]/)[0];
-
       if (/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) return cleaned;
-
       const dmy = cleaned.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/);
       if (dmy) {
         const day = dmy[1].padStart(2, '0');
@@ -1391,11 +2082,8 @@
           return `${year}-${month}-${day}`;
         }
       }
-
       const parsedObj = new Date(rawDate);
-      if (!isNaN(parsedObj.getTime())) {
-        return parsedObj.toISOString().split('T')[0];
-      }
+      if (!isNaN(parsedObj.getTime())) return parsedObj.toISOString().split('T')[0];
       return '';
     }
 
@@ -1442,7 +2130,7 @@
 - merchant: The business or store name.
 - date: Find the transaction/receipt date printed on the receipt (often formatted as DD/MM/YYYY, DD-MM-YY, DD.MM.YYYY, or DD MMM YYYY — note that Malaysian receipts use Day/Month/Year order). Convert it strictly to YYYY-MM-DD. Only if no date exists anywhere on the receipt, return "".
 - amount: The final grand total paid as a plain number (no currency symbol).
-- currency: 3-letter ISO currency code (e.g., MYR, USD, SGD, EUR, GBP, JPY). Look for RM/MYR, $, etc. Default to MYR if RM is shown or ambiguous.
+- currency: 3-letter ISO currency code (e.g., MYR, USD, SGD, EUR, GBP, JPY). Default to MYR if RM is shown or ambiguous.
 - category: Pick the closest match from ["Food & Dining", "Groceries", "Transport & Fuel", "Shopping", "Utilities & Bills", "Health & Pharmacy", "Office & Business", "Other"].
 - notes: A concise 3-8 word summary of the main items purchased.
 - receiptBox: Tight bounding box enclosing ONLY the physical receipt paper (excluding surrounding table, hand, or background) in normalized coordinates from 0 to 1000: { ymin, xmin, ymax, xmax }.`;
@@ -1452,12 +2140,7 @@
           role: "user",
           parts: [
             { text: prompt },
-            {
-              inlineData: {
-                mimeType: currentImageMime,
-                data: sourceBase64
-              }
-            }
+            { inlineData: { mimeType: currentImageMime, data: sourceBase64 } }
           ]
         }],
         generationConfig: {
@@ -1497,11 +2180,9 @@
         });
         const result = await response.json();
         const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-
         if (!rawText) throw new Error('Empty OCR response from AI.');
         const parsed = JSON.parse(rawText);
 
-        // Save AI-detected bounding box for the Crop modal (applied only when user presses OK)
         if (parsed.receiptBox) {
           const { ymin, xmin, ymax, xmax } = parsed.receiptBox;
           if (ymax > ymin && xmax > xmin) {
@@ -1516,17 +2197,11 @@
         }
 
         if (parsed.merchant) el.merchantInput.value = parsed.merchant;
-
         const normalizedDate = normalizeReceiptDate(parsed.date);
-        if (normalizedDate) {
-          el.dateInput.value = normalizedDate;
-        } else {
-          showToast('Receipt date was unclear — please verify the date field.', 'warning');
-        }
+        if (normalizedDate) el.dateInput.value = normalizedDate;
+        else showToast('Receipt date was unclear — please verify the date field.', 'warning');
 
-        if (typeof parsed.amount === 'number' && !isNaN(parsed.amount)) {
-          el.amountInput.value = parsed.amount.toFixed(2);
-        }
+        if (typeof parsed.amount === 'number' && !isNaN(parsed.amount)) el.amountInput.value = parsed.amount.toFixed(2);
         if (parsed.currency) {
           const exists = Array.from(el.currencyInput.options).some(o => o.value === parsed.currency.toUpperCase());
           if (exists) el.currencyInput.value = parsed.currency.toUpperCase();
@@ -1538,9 +2213,7 @@
         if (parsed.notes) el.notesInput.value = parsed.notes;
 
         el.aiBadge.classList.remove('hidden');
-        if (normalizedDate) {
-          showToast('Receipt details extracted by AI!', 'success');
-        }
+        if (normalizedDate) showToast('Receipt details extracted by AI!', 'success');
       } catch (err) {
         console.error('OCR Error:', err);
         showToast('Could not auto-read receipt. Check your Gemini API key or enter details manually.', 'warning');
@@ -1551,12 +2224,12 @@
     }
 
     // =========================================================================
-    // GOOGLE SHEETS & DRIVE SYNC
+    // GOOGLE SHEETS & DRIVE SYNC (PUSH, UPDATE, DELETE)
     // =========================================================================
     async function syncReceiptToGoogle(record, imageBase64, mimeType) {
       if (!webhookUrl) return { synced: false };
-
       const payload = {
+        id: record.id,
         merchant: record.merchant,
         date: record.date,
         amount: record.amount,
@@ -1568,21 +2241,14 @@
         imageBase64: imageBase64 || null,
         mimeType: mimeType || 'image/jpeg'
       };
-
       const response = await fetch(webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
       });
-
-      if (!response.ok) {
-        throw new Error(`Google Script returned HTTP ${response.status}`);
-      }
-
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      if (data.status === 'success') {
-        return { synced: true, driveUrl: data.fileUrl || '' };
-      }
+      if (data.status === 'success') return { synced: true, driveUrl: data.fileUrl || '' };
       throw new Error(data.message || 'Unknown Google Apps Script error');
     }
 
@@ -1592,7 +2258,6 @@
         showToast('Please paste your Google Apps Script Web App URL first.', 'warning');
         return;
       }
-
       el.testWebhookBtn.disabled = true;
       el.testWebhookBtn.textContent = 'Testing...';
       try {
@@ -1602,11 +2267,8 @@
           body: JSON.stringify({ action: 'test' })
         });
         const data = await res.json();
-        if (data.status === 'success') {
-          showToast(data.message || 'Connected to Google Sheets & Drive!', 'success');
-        } else {
-          showToast('Script responded with an error: ' + (data.message || 'Check deployment'), 'error');
-        }
+        if (data.status === 'success') showToast(data.message || 'Connected to Google Sheets & Drive!', 'success');
+        else showToast('Script error: ' + (data.message || 'Check deployment'), 'error');
       } catch (err) {
         showToast('Connection failed. Ensure Web App access is set to "Anyone".', 'error');
       } finally {
@@ -1617,18 +2279,27 @@
 
     function updateConnectionUI() {
       const hasAiKey = Boolean((geminiApiKey || '').trim());
+      if (webhookUrl) {
+        el.syncCloudBtn.classList.remove('hidden');
+        el.kpiRefreshSyncBtn.classList.remove('hidden');
+      } else {
+        el.syncCloudBtn.classList.add('hidden');
+        el.kpiRefreshSyncBtn.classList.add('hidden');
+        el.lastSyncedLabel.textContent = 'Local only';
+      }
+
       if (webhookUrl && hasAiKey) {
-        el.openSetupBtn.className = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-all active:scale-[0.98] cursor-pointer';
+        el.openSetupBtn.className = 'inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-all active:scale-[0.98] cursor-pointer';
         el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-        el.syncStatusText.textContent = 'AI & Google Ready';
+        el.syncStatusText.textContent = 'AI & Cloud Ready';
         el.saveBtnLabel.textContent = 'Save & Sync to Google';
       } else if (hasAiKey) {
-        el.openSetupBtn.className = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition-all active:scale-[0.98] cursor-pointer';
+        el.openSetupBtn.className = 'inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition-all active:scale-[0.98] cursor-pointer';
         el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-indigo-500';
         el.syncStatusText.textContent = 'AI Ready (Local)';
         el.saveBtnLabel.textContent = 'Save Receipt Locally';
       } else {
-        el.openSetupBtn.className = 'inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-all active:scale-[0.98] cursor-pointer';
+        el.openSetupBtn.className = 'inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 transition-all active:scale-[0.98] cursor-pointer';
         el.syncStatusDot.className = 'w-2 h-2 rounded-full bg-amber-500';
         el.syncStatusText.textContent = 'Add API Key';
         el.saveBtnLabel.textContent = webhookUrl ? 'Save & Sync to Google' : 'Save Receipt Locally';
@@ -1636,7 +2307,7 @@
     }
 
     // =========================================================================
-    // COMPANY / ACCOUNT REGISTRY MANAGEMENT
+    // COMPANY / ACCOUNT REGISTRY
     // =========================================================================
     function renderAccountUI() {
       el.accountTickList.innerHTML = accounts.map(acc => {
@@ -1649,16 +2320,12 @@
           }">
             <i data-lucide="${isSelected ? 'check-square' : 'square'}" class="w-3.5 h-3.5"></i>
             <span>${escapeHtml(acc)}</span>
-          </button>
-        `;
+          </button>`;
       }).join('');
       lucide.createIcons({ nodes: [el.accountTickList] });
 
       const prevFilter = el.filterAccount.value || 'ALL';
-      const allKnownAccounts = Array.from(new Set([
-        ...accounts,
-        ...receipts.map(r => r.account).filter(Boolean)
-      ]));
+      const allKnownAccounts = Array.from(new Set([...accounts, ...receipts.map(r => r.account).filter(Boolean)]));
       el.filterAccount.innerHTML = `<option value="ALL">All Companies / Accounts</option>` +
         allKnownAccounts.map(acc => `<option value="${escapeHtml(acc)}">${escapeHtml(acc)}</option>`).join('');
       el.filterAccount.value = allKnownAccounts.includes(prevFilter) ? prevFilter : 'ALL';
@@ -1674,8 +2341,7 @@
             <button type="button" onclick="removeAccount('${escapeHtml(acc).replace(/'/g, "\\'")}')" title="Remove" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer ${accounts.length <= 1 ? 'opacity-30 pointer-events-none' : ''}">
               <i data-lucide="trash-2" class="w-4 h-4"></i>
             </button>
-          </div>
-        `;
+          </div>`;
       }).join('');
       lucide.createIcons({ nodes: [el.manageAccountsList] });
     }
@@ -1696,6 +2362,7 @@
       selectedAccount = cleaned;
       persistAccounts();
       renderAccountUI();
+      pushCompaniesToGoogle();
       showToast(`Registered "${cleaned}"!`, 'success');
     }
 
@@ -1708,15 +2375,15 @@
       if (selectedAccount === name) selectedAccount = accounts[0];
       persistAccounts();
       renderAccountUI();
+      pushCompaniesToGoogle();
       showToast(`Removed "${name}" from registry.`, 'info');
     }
 
     // =========================================================================
-    // FORM SUBMISSION & RECORD MANAGEMENT (INSTANT SAVE)
+    // SAVE, EDIT & DELETE RECEIPTS
     // =========================================================================
     async function handleFormSubmit(e) {
       e.preventDefault();
-
       const merchant = el.merchantInput.value.trim();
       const date = el.dateInput.value;
       const amount = parseFloat(el.amountInput.value);
@@ -1737,14 +2404,7 @@
 
       const newRecord = {
         id: 'rcpt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-        merchant,
-        date,
-        amount,
-        currency,
-        category,
-        account,
-        taxDeductible,
-        notes,
+        merchant, date, amount, currency, category, account, taxDeductible, notes,
         thumbnail: currentImageDataUrl,
         synced: false,
         driveUrl: '',
@@ -1779,23 +2439,77 @@
       el.saveBtnLabel.textContent = originalLabel;
     }
 
+    function openEditModal(id) {
+      const r = receipts.find(x => x.id === id);
+      if (!r) return;
+      const allAcc = Array.from(new Set([...accounts, r.account || 'Personal']));
+      el.editAccountInput.innerHTML = allAcc.map(a => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
+
+      el.editIdInput.value = r.id;
+      el.editMerchantInput.value = r.merchant || '';
+      el.editDateInput.value = r.date || '';
+      el.editCurrencyInput.value = r.currency || 'MYR';
+      el.editAmountInput.value = Number(r.amount || 0).toFixed(2);
+      el.editAccountInput.value = r.account || 'Personal';
+      el.editCategoryInput.value = r.category || 'Other';
+      el.editNotesInput.value = r.notes || '';
+      el.editTaxInput.checked = Boolean(r.taxDeductible);
+      el.editModal.classList.remove('hidden');
+    }
+
+    async function handleEditSubmit(e) {
+      e.preventDefault();
+      const id = el.editIdInput.value;
+      const r = receipts.find(x => x.id === id);
+      if (!r) return;
+
+      r.merchant = el.editMerchantInput.value.trim();
+      r.date = el.editDateInput.value;
+      r.currency = el.editCurrencyInput.value;
+      r.amount = parseFloat(el.editAmountInput.value) || 0;
+      r.account = el.editAccountInput.value;
+      r.category = el.editCategoryInput.value;
+      r.notes = el.editNotesInput.value.trim();
+      r.taxDeductible = el.editTaxInput.checked;
+
+      el.saveEditBtn.disabled = true;
+      el.saveEditBtn.textContent = 'Saving...';
+
+      if (webhookUrl && r.synced) {
+        try {
+          await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'update', ...r })
+          });
+        } catch (err) {
+          console.warn('Could not update Google Sheet row:', err);
+        }
+      }
+
+      persistReceipts();
+      renderAccountUI();
+      renderReceipts();
+      el.saveEditBtn.disabled = false;
+      el.saveEditBtn.textContent = 'Save Changes';
+      el.editModal.classList.add('hidden');
+      showToast('Receipt updated!', 'success');
+    }
+
     async function resyncSingleReceipt(id) {
       if (!webhookUrl) {
         openSetupModal();
         showToast('Connect your Google Apps Script URL to sync.', 'info');
         return;
       }
-
       const record = receipts.find(r => r.id === id);
       if (!record) return;
-
       const btn = document.querySelector(`[data-resync-id="${id}"]`);
       if (btn) {
         btn.disabled = true;
         btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>`;
         lucide.createIcons({ nodes: [btn] });
       }
-
       try {
         const rawBase64 = record.thumbnail ? record.thumbnail.split(',')[1] : null;
         const result = await syncReceiptToGoogle(record, rawBase64, 'image/jpeg');
@@ -1807,7 +2521,6 @@
           showToast('Synced to Google Sheets & Drive!', 'success');
         }
       } catch (err) {
-        console.error('Resync failed:', err);
         showToast('Sync failed. Check your Google Apps Script URL.', 'error');
         renderReceipts();
       }
@@ -1817,30 +2530,45 @@
     // RENDERING & STATS
     // =========================================================================
     function updateStats() {
-      const totalCount = receipts.length;
-      const syncedCount = receipts.filter(r => r.synced).length;
-      const primaryCurrency = receipts[0]?.currency || 'MYR';
-      const totalSum = receipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+      const scoped = getScopedReceipts();
+      const totalCount = scoped.length;
+      const syncedCount = scoped.filter(r => r.synced).length;
+      const primaryCurrency = scoped[0]?.currency || receipts[0]?.currency || 'MYR';
+      const scopedSum = scoped.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+      const scopedTaxSum = scoped.filter(r => r.taxDeductible).reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+      const allTimeSum = receipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 
-      const currentMonthPrefix = new Date().toISOString().slice(0, 7);
-      const monthSum = receipts
-        .filter(r => (r.date || '').startsWith(currentMonthPrefix))
-        .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+      if (displayScope === 'monthly') {
+        el.statTotalLabel.textContent = `Total (${displayMonth})`;
+        el.statCountLabel.textContent = `Receipts (${displayMonth})`;
+        el.statSubAmount.textContent = `All-time: ${primaryCurrency} ${allTimeSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      } else {
+        el.statTotalLabel.textContent = 'Total Tracked (All)';
+        el.statCountLabel.textContent = 'Receipts Scanned (All)';
+        const curMonth = new Date().toISOString().slice(0, 7);
+        const curMonthSum = receipts.filter(r => (r.date || '').startsWith(curMonth)).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        el.statSubAmount.textContent = `This month: ${primaryCurrency} ${curMonthSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      }
 
-      el.statTotalAmount.textContent = `${primaryCurrency} ${totalSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      el.statMonthAmount.textContent = `This month: ${primaryCurrency} ${monthSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      el.statTotalAmount.textContent = `${primaryCurrency} ${scopedSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       el.statTotalCount.textContent = totalCount;
+      el.statTaxSub.textContent = `Tax claimable: ${primaryCurrency} ${scopedTaxSum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
       el.statSyncedCount.textContent = `${syncedCount} / ${totalCount}`;
-      el.statSyncHint.textContent = webhookUrl ? 'Auto-sync enabled' : 'Click "Setup" to enable';
+      el.statSyncHint.textContent = webhookUrl ? 'Multi-device sync active' : 'Click "Setup" to enable';
+
+      if (!isLedgerOpen) {
+        el.toggleReceiptsLabel.textContent = `View Receipts (${totalCount})`;
+      }
     }
 
     function getFilteredReceipts() {
+      const base = getScopedReceipts();
       const query = el.searchInput.value.trim().toLowerCase();
       const accFilter = el.filterAccount.value;
       const catFilter = el.filterCategory.value;
       const taxOnly = el.filterTaxOnly.checked;
 
-      return receipts.filter(r => {
+      return base.filter(r => {
         const recordAcc = r.account || 'Personal';
         const matchesQuery = !query ||
           (r.merchant || '').toLowerCase().includes(query) ||
@@ -1882,19 +2610,19 @@
             <div class="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mb-3">
               <i data-lucide="inbox" class="w-6 h-6 text-slate-300"></i>
             </div>
-            <p class="text-sm font-semibold text-slate-600">${receipts.length === 0 ? 'No receipts recorded yet' : 'No matching receipts found'}</p>
-            <p class="text-xs text-slate-400 mt-1 max-w-xs">${receipts.length === 0 ? 'Snap a photo above, upload a receipt, or click "Try Sample Receipt" to see AI extraction in action.' : 'Try adjusting your search or filter settings.'}</p>
-          </div>
-        `;
+            <p class="text-sm font-semibold text-slate-600">No receipts found for this view</p>
+            <p class="text-xs text-slate-400 mt-1 max-w-xs">Switch to "All Records", pick another month, or scan a new receipt above.</p>
+          </div>`;
         lucide.createIcons({ nodes: [el.receiptList] });
         return;
       }
 
       el.receiptList.innerHTML = filtered.map(r => {
         const recordAcc = r.account || 'Personal';
-        const thumbHtml = r.thumbnail
+        const previewSrc = getReceiptPreviewSrc(r);
+        const thumbHtml = previewSrc
           ? `<button type="button" onclick="openViewer('${r.id}')" class="w-12 h-12 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hover:ring-2 hover:ring-indigo-400 transition-all cursor-pointer">
-              <img src="${r.thumbnail}" alt="Receipt" class="w-full h-full object-cover">
+              <img src="${previewSrc}" alt="Receipt" class="w-full h-full object-cover" loading="lazy">
             </button>`
           : `<div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 flex items-center justify-center shrink-0">
               <i data-lucide="receipt" class="w-5 h-5"></i>
@@ -1902,28 +2630,19 @@
 
         const taxBadge = r.taxDeductible
           ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 px-2 py-0.5 rounded-full">
-              <i data-lucide="badge-check" class="w-3 h-3"></i>
-              Tax
-            </span>`
-          : '';
+              <i data-lucide="badge-check" class="w-3 h-3"></i>Tax</span>` : '';
 
         const syncBadge = r.synced
           ? (r.driveUrl
               ? `<a href="${escapeHtml(r.driveUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-full transition-colors">
-                  <i data-lucide="cloud-check" class="w-3 h-3"></i>
-                  Drive & Sheet
-                </a>`
+                  <i data-lucide="cloud-check" class="w-3 h-3"></i>Drive & Sheet</a>`
               : `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  <i data-lucide="cloud-check" class="w-3 h-3"></i>
-                  Synced
-                </span>`)
+                  <i data-lucide="cloud-check" class="w-3 h-3"></i>Synced</span>`)
           : `<button type="button" data-resync-id="${r.id}" onclick="resyncSingleReceipt('${r.id}')" title="Sync to Google Sheets & Drive" class="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full transition-colors cursor-pointer">
-              <i data-lucide="cloud-upload" class="w-3 h-3"></i>
-              Sync Now
-            </button>`;
+              <i data-lucide="cloud-upload" class="w-3 h-3"></i>Sync Now</button>`;
 
         return `
-          <div class="p-4 hover:bg-slate-50/70 transition-colors flex items-center gap-3.5">
+          <div class="p-4 hover:bg-slate-50/70 transition-colors flex items-center gap-3">
             ${thumbHtml}
             <div class="min-w-0 flex-1">
               <div class="flex items-center justify-between gap-2">
@@ -1932,12 +2651,10 @@
               </div>
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-slate-500">
                 <span class="inline-flex items-center gap-1">
-                  <i data-lucide="calendar" class="w-3 h-3 text-slate-400"></i>
-                  ${escapeHtml(r.date)}
+                  <i data-lucide="calendar" class="w-3 h-3 text-slate-400"></i>${escapeHtml(r.date)}
                 </span>
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
-                  <i data-lucide="building-2" class="w-3 h-3"></i>
-                  ${escapeHtml(recordAcc)}
+                  <i data-lucide="building-2" class="w-3 h-3"></i>${escapeHtml(recordAcc)}
                 </span>
                 <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-medium">${escapeHtml(r.category)}</span>
                 ${taxBadge}
@@ -1945,18 +2662,22 @@
               </div>
               ${r.notes ? `<p class="text-xs text-slate-400 truncate mt-1">${escapeHtml(r.notes)}</p>` : ''}
             </div>
-            <button type="button" onclick="promptDelete('${r.id}')" title="Delete Receipt" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-            </button>
-          </div>
-        `;
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="openEditModal('${r.id}')" title="Edit Receipt" class="p-2 rounded-xl text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              <button type="button" onclick="promptDelete('${r.id}')" title="Delete Receipt" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>`;
       }).join('');
 
       lucide.createIcons({ nodes: [el.receiptList] });
     }
 
     // =========================================================================
-    // MODALS & CSV EXPORT
+    // MODALS & CSV
     // =========================================================================
     function openSetupModal() {
       el.geminiKeyInput.value = geminiApiKey;
@@ -1971,10 +2692,11 @@
 
     function openViewer(id) {
       const r = receipts.find(item => item.id === id);
-      if (!r || !r.thumbnail) return;
+      const src = r ? getReceiptPreviewSrc(r) : '';
+      if (!r || !src) return;
       el.viewerTitle.textContent = r.merchant;
       el.viewerSubtitle.textContent = `${r.date} • ${r.account || 'Personal'} • ${r.currency} ${Number(r.amount).toFixed(2)} • ${r.category}${r.taxDeductible ? ' • Tax Deductible' : ''}`;
-      el.viewerImg.src = r.thumbnail;
+      el.viewerImg.src = src;
       el.viewerNotes.textContent = r.notes || 'No additional notes';
       if (r.driveUrl) {
         el.viewerDriveLink.href = r.driveUrl;
@@ -1990,35 +2712,17 @@
       el.deleteModal.classList.remove('hidden');
     }
 
-    function exportToCSV(useFiltered = false) {
-      const list = useFiltered ? getFilteredReceipts() : receipts;
+    function exportCsvList(list, fileSlug) {
       if (list.length === 0) {
         showToast('No receipts to export.', 'warning');
         return;
       }
-      const headers = ['Date', 'Account / Company', 'Merchant', 'Amount', 'Currency', 'Category', 'Tax Deductible', 'Notes', 'Synced', 'Drive Link'];
-      const rows = list.map(r => [
-        r.date,
-        `"${(r.account || 'Personal').replace(/"/g, '""')}"`,
-        `"${(r.merchant || '').replace(/"/g, '""')}"`,
-        Number(r.amount).toFixed(2),
-        r.currency,
-        `"${(r.category || '').replace(/"/g, '""')}"`,
-        r.taxDeductible ? 'Yes' : 'No',
-        `"${(r.notes || '').replace(/"/g, '""')}"`,
-        r.synced ? 'Yes' : 'No',
-        r.driveUrl || ''
-      ].join(','));
-
-      const csv = [headers.join(','), ...rows].join('\n');
+      const csv = buildCsvContent(list);
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const scopeTag = useFiltered && el.filterAccount.value !== 'ALL'
-        ? el.filterAccount.value.replace(/[^a-zA-Z0-9_-]/g, '_')
-        : (useFiltered ? 'Filtered' : 'All');
       link.href = url;
-      link.download = `SnapLedger_${scopeTag}_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `${fileSlug}.csv`;
       link.click();
       URL.revokeObjectURL(url);
       showToast(`Exported ${list.length} receipt${list.length === 1 ? '' : 's'} to CSV!`, 'success');
@@ -2026,25 +2730,78 @@
 
     function copyAppsScript() {
       const text = el.gasCodeBlock.textContent;
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      try {
-        document.execCommand('copy');
-        showToast('Apps Script copied to clipboard!', 'success');
-      } catch (err) {
-        showToast('Failed to copy. Please select and copy manually.', 'error');
-      }
-      document.body.removeChild(textarea);
+      navigator.clipboard.writeText(text).then(
+        () => showToast('Updated Apps Script copied!', 'success'),
+        () => showToast('Select and copy manually.', 'warning')
+      );
     }
 
     // =========================================================================
     // EVENT BINDINGS
     // =========================================================================
     function bindEvents() {
+      // Cloud sync buttons
+      el.syncCloudBtn.addEventListener('click', () => pullFromGoogleSheets(false));
+      el.kpiRefreshSyncBtn.addEventListener('click', () => pullFromGoogleSheets(false));
+
+      // Display scope switcher
+      el.scopeMonthlyBtn.addEventListener('click', () => {
+        displayScope = 'monthly';
+        updateScopeUI();
+        renderReceipts();
+      });
+      el.scopeAllBtn.addEventListener('click', () => {
+        displayScope = 'all';
+        updateScopeUI();
+        renderReceipts();
+      });
+      el.displayMonthPicker.addEventListener('change', (e) => {
+        if (e.target.value) {
+          displayMonth = e.target.value;
+          updateScopeUI();
+          renderReceipts();
+        }
+      });
+
+      // Collapsible receipts drawer
+      el.toggleReceiptsBtn.addEventListener('click', toggleReceiptsDrawer);
+
+      // Report modal
+      el.openReportModalBtn.addEventListener('click', openReportModal);
+      el.quickReportBtn.addEventListener('click', openReportModal);
+      el.closeReportModal.addEventListener('click', () => el.reportModal.classList.add('hidden'));
+      el.reportModal.addEventListener('click', (e) => { if (e.target === el.reportModal) el.reportModal.classList.add('hidden'); });
+
+      document.querySelectorAll('.report-period-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          reportPeriodMode = btn.getAttribute('data-report-period');
+          document.querySelectorAll('.report-period-btn').forEach(b => {
+            const active = b === btn;
+            b.className = active
+              ? 'report-period-btn px-3 py-2 rounded-xl text-xs font-semibold border border-indigo-600 bg-indigo-600 text-white cursor-pointer'
+              : 'report-period-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer';
+          });
+          el.reportMonthWrap.classList.toggle('hidden', reportPeriodMode !== 'monthly');
+          el.reportYearWrap.classList.toggle('hidden', reportPeriodMode !== 'annual');
+          updateReportPreview();
+        });
+      });
+
+      ['reportMonthInput', 'reportYearInput', 'reportAccountSelect', 'reportCategorySelect', 'reportTaxOnlyInput'].forEach(id => {
+        document.getElementById(id).addEventListener('change', updateReportPreview);
+      });
+
+      el.downloadZipReportBtn.addEventListener('click', downloadZipBundle);
+      el.printPdfReportBtn.addEventListener('click', printPdfReport);
+      el.downloadCsvOnlyBtn.addEventListener('click', () => exportCsvList(getReportSelection(), getReportSlug()));
+
+      // Edit modal
+      el.closeEditModal.addEventListener('click', () => el.editModal.classList.add('hidden'));
+      el.cancelEditBtn.addEventListener('click', () => el.editModal.classList.add('hidden'));
+      el.editModal.addEventListener('click', (e) => { if (e.target === el.editModal) el.editModal.classList.add('hidden'); });
+      el.editReceiptForm.addEventListener('submit', handleEditSubmit);
+
+      // Camera & Upload
       el.triggerUploadBtn.addEventListener('click', () => el.fileUploadInput.click());
       el.triggerCameraBtn.addEventListener('click', openLiveCamera);
       el.closeCameraModal.addEventListener('click', stopLiveCamera);
@@ -2054,29 +2811,16 @@
         openLiveCamera();
       });
 
-      el.fileUploadInput.addEventListener('change', (e) => {
-        if (e.target.files?.[0]) processImageFile(e.target.files[0]);
-      });
-      el.cameraCaptureInput.addEventListener('change', (e) => {
-        if (e.target.files?.[0]) processImageFile(e.target.files[0]);
-      });
+      el.fileUploadInput.addEventListener('change', (e) => { if (e.target.files?.[0]) processImageFile(e.target.files[0]); });
+      el.cameraCaptureInput.addEventListener('change', (e) => { if (e.target.files?.[0]) processImageFile(e.target.files[0]); });
 
       ['dragenter', 'dragover'].forEach(evt => {
-        el.dropzone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          el.dropzone.classList.add('border-indigo-500', 'bg-indigo-50/50');
-        });
+        el.dropzone.addEventListener(evt, (e) => { e.preventDefault(); el.dropzone.classList.add('border-indigo-500', 'bg-indigo-50/50'); });
       });
       ['dragleave', 'drop'].forEach(evt => {
-        el.dropzone.addEventListener(evt, (e) => {
-          e.preventDefault();
-          el.dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50');
-        });
+        el.dropzone.addEventListener(evt, (e) => { e.preventDefault(); el.dropzone.classList.remove('border-indigo-500', 'bg-indigo-50/50'); });
       });
-      el.dropzone.addEventListener('drop', (e) => {
-        const file = e.dataTransfer?.files?.[0];
-        if (file) processImageFile(file);
-      });
+      el.dropzone.addEventListener('drop', (e) => { const file = e.dataTransfer?.files?.[0]; if (file) processImageFile(file); });
 
       el.demoReceiptBtn.addEventListener('click', generateSampleReceipt);
       el.rotate90Btn.addEventListener('click', () => rotateImage90(false));
@@ -2085,7 +2829,6 @@
       el.rescanBtn.addEventListener('click', runGeminiOCR);
       el.clearImageBtn.addEventListener('click', clearActiveImage);
 
-      // Drag crop events (mouse + touch)
       el.closeManualCropModal.addEventListener('click', closeManualCropModal);
       el.cropModalRotateBtn.addEventListener('click', () => rotateImage90(true));
       el.cropStage.addEventListener('mousedown', startCropDrag);
@@ -2096,18 +2839,10 @@
       window.addEventListener('touchend', endCropDrag);
 
       el.resetAutoCropBtn.addEventListener('click', () => {
-        if (autoDetectedBox) {
-          draftCropBox = { ...autoDetectedBox };
-          updateCropBoxUI();
-          showToast('Snapped to AI detected receipt edges.', 'info');
-        } else {
-          showToast('No auto-detected box available — drag handles to adjust.', 'warning');
-        }
+        if (autoDetectedBox) { draftCropBox = { ...autoDetectedBox }; updateCropBoxUI(); showToast('Snapped to AI detected receipt edges.', 'info'); }
+        else showToast('No auto-detected box available — drag handles to adjust.', 'warning');
       });
-      el.resetFullFrameBtn.addEventListener('click', () => {
-        draftCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 };
-        updateCropBoxUI();
-      });
+      el.resetFullFrameBtn.addEventListener('click', () => { draftCropBox = { ymin: 0, xmin: 0, ymax: 1000, xmax: 1000 }; updateCropBoxUI(); });
       el.applyManualCropBtn.addEventListener('click', applyManualCrop);
 
       el.receiptForm.addEventListener('submit', handleFormSubmit);
@@ -2116,36 +2851,19 @@
       el.filterAccount.addEventListener('change', renderReceipts);
       el.filterCategory.addEventListener('change', renderReceipts);
       el.filterTaxOnly.addEventListener('change', renderReceipts);
-      el.exportFilteredBtn.addEventListener('click', () => exportToCSV(true));
+      el.exportFilteredBtn.addEventListener('click', () => exportCsvList(getFilteredReceipts(), `SnapLedger_Filtered_${new Date().toISOString().split('T')[0]}`));
 
-      const openAccountsModal = () => {
-        renderAccountUI();
-        el.accountsModal.classList.remove('hidden');
-        setTimeout(() => el.newAccountNameInput.focus(), 50);
-      };
-      const closeAccountsModal = () => el.accountsModal.classList.add('hidden');
-
+      const openAccountsModal = () => { renderAccountUI(); el.accountsModal.classList.remove('hidden'); setTimeout(() => el.newAccountNameInput.focus(), 50); };
       el.openAccountsBtn.addEventListener('click', openAccountsModal);
       el.inlineAddAccountBtn.addEventListener('click', openAccountsModal);
-      el.closeAccountsModal.addEventListener('click', closeAccountsModal);
-      el.accountsModal.addEventListener('click', (e) => {
-        if (e.target === el.accountsModal) closeAccountsModal();
-      });
-      el.addAccountForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        addAccount(el.newAccountNameInput.value);
-        el.newAccountNameInput.value = '';
-      });
+      el.closeAccountsModal.addEventListener('click', () => el.accountsModal.classList.add('hidden'));
+      el.accountsModal.addEventListener('click', (e) => { if (e.target === el.accountsModal) el.accountsModal.classList.add('hidden'); });
+      el.addAccountForm.addEventListener('submit', (e) => { e.preventDefault(); addAccount(el.newAccountNameInput.value); el.newAccountNameInput.value = ''; });
 
       el.openSetupBtn.addEventListener('click', openSetupModal);
       el.closeSetupModal.addEventListener('click', closeSetupModal);
-      el.setupModal.addEventListener('click', (e) => {
-        if (e.target === el.setupModal) closeSetupModal();
-      });
-
-      el.toggleGeminiKeyBtn.addEventListener('click', () => {
-        el.geminiKeyInput.type = el.geminiKeyInput.type === 'password' ? 'text' : 'password';
-      });
+      el.setupModal.addEventListener('click', (e) => { if (e.target === el.setupModal) closeSetupModal(); });
+      el.toggleGeminiKeyBtn.addEventListener('click', () => { el.geminiKeyInput.type = el.geminiKeyInput.type === 'password' ? 'text' : 'password'; });
 
       el.saveSettingsBtn.addEventListener('click', () => {
         geminiApiKey = el.geminiKeyInput.value.trim();
@@ -2155,31 +2873,33 @@
         updateConnectionUI();
         updateStats();
         closeSetupModal();
-        showToast('Settings saved locally in your browser!', 'success');
-        if ((originalImageDataUrl || currentImageBase64) && geminiApiKey) {
-          runGeminiOCR();
-        }
+        showToast('Settings saved!', 'success');
+        if (webhookUrl) pullFromGoogleSheets(false);
+        if ((originalImageDataUrl || currentImageBase64) && geminiApiKey) runGeminiOCR();
       });
       el.testWebhookBtn.addEventListener('click', testGoogleConnection);
       el.copyScriptBtn.addEventListener('click', copyAppsScript);
 
-      el.exportCsvBtn.addEventListener('click', () => exportToCSV(false));
-
       el.closeViewerModal.addEventListener('click', () => el.viewerModal.classList.add('hidden'));
-      el.viewerModal.addEventListener('click', (e) => {
-        if (e.target === el.viewerModal) el.viewerModal.classList.add('hidden');
-      });
+      el.viewerModal.addEventListener('click', (e) => { if (e.target === el.viewerModal) el.viewerModal.classList.add('hidden'); });
 
-      el.cancelDeleteBtn.addEventListener('click', () => {
-        pendingDeleteId = null;
-        el.deleteModal.classList.add('hidden');
-      });
-      el.confirmDeleteBtn.addEventListener('click', () => {
+      el.cancelDeleteBtn.addEventListener('click', () => { pendingDeleteId = null; el.deleteModal.classList.add('hidden'); });
+      el.confirmDeleteBtn.addEventListener('click', async () => {
         if (pendingDeleteId) {
-          receipts = receipts.filter(r => r.id !== pendingDeleteId);
+          const idToDelete = pendingDeleteId;
+          receipts = receipts.filter(r => r.id !== idToDelete);
           persistReceipts();
           renderAccountUI();
           renderReceipts();
+          if (webhookUrl) {
+            try {
+              await fetch(webhookUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'delete', id: idToDelete })
+              });
+            } catch (e) { console.warn('Sheet delete failed:', e); }
+          }
           showToast('Receipt deleted.', 'info');
         }
         pendingDeleteId = null;
@@ -2188,6 +2908,7 @@
     }
 
     window.openViewer = openViewer;
+    window.openEditModal = openEditModal;
     window.promptDelete = promptDelete;
     window.resyncSingleReceipt = resyncSingleReceipt;
     window.selectAccount = selectAccount;
